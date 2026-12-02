@@ -37,6 +37,7 @@ func (a *Agent) NatsMessage(nc *nats.Conn, mode string) {
 			WinSvcs: a.GetServices(),
 		}
 	case "agent-agentinfo":
+		go a.reportBatteryStatus()
 		osinfo := a.osString()
 		reboot, err := a.SystemRebootRequired()
 		if err != nil {
