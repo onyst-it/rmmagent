@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"slices"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -40,14 +39,14 @@ type batteryQuery struct {
 }
 
 type batteryInformation struct {
-	capabilities               uint32
-	technology                  uint8
-	reserved                    [3]uint8
-	chemistry                   [4]uint8
-	designedCapacity            uint32
-	fullChargedCapacity         uint32
+	capabilities                 uint32
+	technology                   uint8
+	reserved                     [3]uint8
+	chemistry                    [4]uint8
+	designedCapacity             uint32
+	fullChargedCapacity          uint32
 	defaultAlert1, defaultAlert2 uint32
-	criticalBias, cycleCount    uint32
+	criticalBias, cycleCount     uint32
 }
 
 type batteryWaitStatus struct {
@@ -103,13 +102,16 @@ func windowsBatteryInterfaces() []string {
 			return nil
 		}
 		var paths []string
-		for len(data) > 0 {
-			end := slices.Index(data, 0)
-			if end <= 0 {
+		start := 0
+		for end, char := range data {
+			if char != 0 {
+				continue
+			}
+			if end == start {
 				break
 			}
-			paths = append(paths, windows.UTF16ToString(data[:end]))
-			data = data[end+1:]
+			paths = append(paths, windows.UTF16ToString(data[start:end]))
+			start = end + 1
 		}
 		return paths
 	}
@@ -169,9 +171,12 @@ func windowsUPSStatus(reading batteryReading, fullCharge uint32) batteryStatus {
 		status.State = "on_battery"
 	}
 	if fullCharge != 0 && fullCharge != batteryUnknownValue && reading.capacity != batteryUnknownValue {
-		capacity := uint64(min(reading.capacity, fullCharge))
+		capacity := reading.capacity
+		if capacity > fullCharge {
+			capacity = fullCharge
+		}
 		full := uint64(fullCharge)
-		status.Percent = batteryPercent(int((capacity*100 + full/2) / full))
+		status.Percent = batteryPercent(int((uint64(capacity)*100 + full/2) / full))
 	}
 	return status
 }

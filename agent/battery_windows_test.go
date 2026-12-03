@@ -4,12 +4,12 @@ import "testing"
 
 func TestWindowsUPSStatus(t *testing.T) {
 	for _, tt := range []struct {
-		name          string
-		flags         uint32
-		capacity      uint32
-		fullCharge    uint32
-		state         string
-		percent       int
+		name       string
+		flags      uint32
+		capacity   uint32
+		fullCharge uint32
+		state      string
+		percent    int
 	}{
 		{"desktop UPS on utility power", batteryOnline, 200, 200, "plugged_in", 100},
 		{"UPS on backup power", batteryDischarging, 75, 200, "on_battery", 38},
