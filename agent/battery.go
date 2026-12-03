@@ -3,6 +3,7 @@ package agent
 type batteryStatus struct {
 	State   string `json:"state"`
 	Percent *int   `json:"percent"`
+	Source  string `json:"source,omitempty"`
 }
 
 func getBatteryStatus(onAC, charging, present bool, percent *int) batteryStatus {

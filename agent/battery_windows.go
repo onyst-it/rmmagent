@@ -18,6 +18,9 @@ type systemPowerStatus struct {
 }
 
 func readBatteryStatus() batteryStatus {
+	if ups, ok := readWindowsUPS(); ok {
+		return ups
+	}
 	var power systemPowerStatus
 	result, _, _ := getSystemPowerStatus.Call(uintptr(unsafe.Pointer(&power)))
 	if result == 0 {
@@ -27,6 +30,9 @@ func readBatteryStatus() batteryStatus {
 }
 
 func windowsBatteryStatus(power systemPowerStatus) batteryStatus {
+	if power.BatteryFlag != 255 && power.BatteryFlag&128 != 0 {
+		return batteryStatus{State: "no_battery"}
+	}
 	if power.BatteryFlag == 255 || power.ACLineStatus > 1 {
 		return batteryStatus{State: "unknown", Percent: batteryPercent(int(power.BatteryLifePercent))}
 	}
