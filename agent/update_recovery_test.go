@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/kardianos/service"
 )
@@ -156,5 +157,35 @@ func TestRecoverableUpdateRequiresPinnedRuntime(t *testing.T) {
 	if validateUpdateArtifact(path, "2.12.0.10", "", "2.12.0.9", runtime.GOARCH) == nil ||
 		validateUpdateArtifact(path+"?changed", "2.12.0.10", digest, "2.12.0.9", runtime.GOARCH) == nil {
 		t.Fatal("accepted an update without an exact URL and digest")
+	}
+}
+
+func TestUpdateReusesVerifiedRegisteredSupervisor(t *testing.T) {
+	files, state, _ := testUpdateFiles(t)
+	digest, err := files.prepareRecoveryBinary(state.PriorSHA, "")
+	if err != nil || digest != state.PriorSHA {
+		t.Fatalf("could not install first supervisor: %q, %v", digest, err)
+	}
+	runner := files.path("recovery.exe")
+	earlier := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(runner, earlier, earlier); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if digest, err := files.prepareRecoveryBinary(state.CandidateSHA, state.PriorSHA); err != nil || digest != state.PriorSHA {
+		t.Fatalf("could not reuse registered supervisor: %q, %v", digest, err)
+	}
+	after, err := os.Stat(runner)
+	if err != nil || !before.ModTime().Equal(after.ModTime()) {
+		t.Fatal("the verified registered supervisor was rewritten")
+	}
+	if err := os.WriteFile(runner, []byte("different binary"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.prepareRecoveryBinary(state.CandidateSHA, state.PriorSHA); err == nil {
+		t.Fatal("accepted a supervisor that does not match its registered digest")
 	}
 }

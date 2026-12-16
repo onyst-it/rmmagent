@@ -2,10 +2,12 @@ package agent
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/kardianos/service"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
@@ -57,6 +59,33 @@ func applyUpdateBinaryPolicy(string) error { return nil }
 
 func updateServiceAlreadyStopped(err error) bool {
 	return errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE)
+}
+
+func stopManagedAgent(target service.Service, name string) error {
+	// SCM can report Stopped before the original image is unmapped.
+	pid := activeUpdatePID(name)
+	if pid == 0 {
+		return target.Stop()
+	}
+	process, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+		return target.Stop()
+	}
+	if err != nil {
+		return fmt.Errorf("open the running agent process for exit notification: %w", err)
+	}
+	defer windows.CloseHandle(process)
+	if err := target.Stop(); err != nil && !updateServiceAlreadyStopped(err) {
+		return err
+	}
+	status, err := windows.WaitForSingleObject(process, 30_000)
+	if err != nil {
+		return fmt.Errorf("wait for the agent process to exit: %w", err)
+	}
+	if status != windows.WAIT_OBJECT_0 {
+		return errors.New("the agent process did not exit after the service stop")
+	}
+	return nil
 }
 
 func activeUpdatePID(name string) int {
