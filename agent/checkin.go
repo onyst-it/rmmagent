@@ -33,7 +33,7 @@ type agentInfo struct {
 	WindowsUser *windowsUserContext `json:"windows_user,omitempty"`
 }
 
-func (a *Agent) NatsMessage(nc *nats.Conn, mode string) {
+func (a *Agent) NatsMessage(nc *nats.Conn, mode string) error {
 	var resp []byte
 	var payload interface{}
 	ret := codec.NewEncoderBytes(&resp, new(codec.MsgpackHandle))
@@ -89,11 +89,15 @@ func (a *Agent) NatsMessage(nc *nats.Conn, mode string) {
 	}
 
 	a.Logger.Debugln(mode, payload)
-	ret.Encode(payload)
+	if err := ret.Encode(payload); err != nil {
+		return err
+	}
 
-	if err := nc.PublishRequest(a.AgentID, mode, resp); err != nil {
+	err := nc.PublishRequest(a.AgentID, mode, resp)
+	if err != nil {
 		a.Logger.Errorf("nats publish %s failed: %v (status %s)", mode, err, nc.Status())
 	}
+	return err
 }
 
 func (a *Agent) DoNatsCheckIn() {

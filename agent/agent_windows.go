@@ -15,7 +15,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -682,57 +681,13 @@ func (a *Agent) SendSoftware() {
 }
 
 func (a *Agent) UninstallCleanup() {
+	a.removeUpdateRecovery()
 	registry.DeleteKey(registry.LOCAL_MACHINE, `SOFTWARE\TacticalRMM`)
 	a.PatchMgmnt(false)
 	a.CleanupAgentUpdates()
 	CleanupSchedTasks()
 	os.RemoveAll(a.WinTmpDir)
 	os.RemoveAll(a.WinRunAsUserTmpDir)
-}
-
-func (a *Agent) AgentUpdate(url, inno, version string) error {
-	time.Sleep(time.Duration(randRange(1, 15)) * time.Second)
-	a.KillHungUpdates()
-	time.Sleep(1 * time.Second)
-	a.CleanupAgentUpdates()
-	updater := filepath.Join(a.WinTmpDir, inno)
-	a.Logger.Infof("Agent updating from %s to %s", a.Version, version)
-	a.Logger.Debugln("Downloading agent update from", url)
-
-	rClient := resty.New()
-	rClient.SetCloseConnection(true)
-	rClient.SetTimeout(15 * time.Minute)
-	rClient.SetDebug(a.Debug)
-	if len(a.Proxy) > 0 {
-		rClient.SetProxy(a.Proxy)
-	}
-	if a.Insecure {
-		insecureConf := &tls.Config{
-			InsecureSkipVerify: true,
-		}
-		rClient.SetTLSClientConfig(insecureConf)
-	}
-	r, err := rClient.R().SetOutput(updater).Get(url)
-	if err != nil {
-		a.Logger.Errorln(err)
-		return err
-	}
-	if r.IsError() {
-		ret := fmt.Sprintf("Download failed with status code %d", r.StatusCode())
-		a.Logger.Errorln(ret)
-		return errors.New(ret)
-	}
-
-	innoLogFile := filepath.Join(a.WinTmpDir, fmt.Sprintf("tacticalagent_update_v%s.txt", version))
-
-	args := []string{"/C", updater, "/VERYSILENT", fmt.Sprintf("/LOG=%s", innoLogFile)}
-	cmd := exec.Command("cmd.exe", args...)
-	cmd.SysProcAttr = &windows.SysProcAttr{
-		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
-	}
-	cmd.Start()
-	time.Sleep(1 * time.Second)
-	return nil
 }
 
 func (a *Agent) osString() string {

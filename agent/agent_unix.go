@@ -16,7 +16,6 @@ package agent
 
 import (
 	"bufio"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"os"
@@ -283,91 +282,6 @@ func (a *Agent) RunScript(code string, shell string, args []string, timeout int,
 
 func SetDetached() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Setpgid: true}
-}
-
-func (a *Agent) seEnforcing() bool {
-	opts := a.NewCMDOpts()
-	opts.Command = "getenforce"
-	out := a.CmdV2(opts)
-	return out.Status.Exit == 0 && strings.Contains(out.Stdout, "Enforcing")
-}
-
-func (a *Agent) AgentUpdate(url, inno, version string) error {
-
-	self, err := os.Executable()
-	if err != nil {
-		a.Logger.Errorln("AgentUpdate() os.Executable():", err)
-		return err
-	}
-
-	// more reliable method to get current working directory than os.Getwd()
-	cwd := filepath.Dir(self)
-	// create a tmpfile in same location as current binary
-	// avoids issues with /tmp dir and other fs mount issues
-	f, err := os.CreateTemp(cwd, "trmm")
-	if err != nil {
-		a.Logger.Errorln("AgentUpdate() os.CreateTemp:", err)
-		return err
-	}
-	defer os.Remove(f.Name())
-
-	a.Logger.Infof("Agent updating from %s to %s", a.Version, version)
-	a.Logger.Debugln("Downloading agent update from", url)
-
-	rClient := resty.New()
-	rClient.SetCloseConnection(true)
-	rClient.SetTimeout(15 * time.Minute)
-	rClient.SetDebug(a.Debug)
-	if len(a.Proxy) > 0 {
-		rClient.SetProxy(a.Proxy)
-	}
-	if a.Insecure {
-		insecureConf := &tls.Config{
-			InsecureSkipVerify: true,
-		}
-		rClient.SetTLSClientConfig(insecureConf)
-	}
-
-	r, err := rClient.R().SetOutput(f.Name()).Get(url)
-	if err != nil {
-		a.Logger.Errorln("AgentUpdate() download:", err)
-		f.Close()
-		return err
-	}
-	if r.IsError() {
-		a.Logger.Errorln("AgentUpdate() status code:", r.StatusCode())
-		f.Close()
-		return errors.New("err")
-	}
-
-	f.Close()
-	os.Chmod(f.Name(), 0755)
-	err = os.Rename(f.Name(), self)
-	if err != nil {
-		a.Logger.Errorln("AgentUpdate() os.Rename():", err)
-		return err
-	}
-
-	if runtime.GOOS == "linux" && a.seEnforcing() {
-		se := a.NewCMDOpts()
-		se.Command = fmt.Sprintf("restorecon -rv %s", self)
-		out := a.CmdV2(se)
-		a.Logger.Debugf("%+v\n", out)
-	}
-
-	opts := a.NewCMDOpts()
-	opts.Detached = true
-	switch runtime.GOOS {
-	case "linux":
-		opts.Command = "systemctl restart tacticalagent.service"
-	case "darwin":
-		opts.Command = "launchctl kickstart -k system/tacticalagent"
-	default:
-		return nil
-	}
-
-	a.CmdV2(opts)
-	return nil
 }
 
 func (a *Agent) AgentUninstall(code string) {

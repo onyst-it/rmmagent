@@ -88,7 +88,7 @@ func (a *Agent) RunRPC() {
 	var wg sync.WaitGroup
 	wg.Add(1)
 
-	nc.Subscribe(a.AgentID, func(msg *nats.Msg) {
+	_, subscribeErr := nc.Subscribe(a.AgentID, func(msg *nats.Msg) {
 		var payload *NatsMsg
 		var mh codec.MsgpackHandle
 		mh.RawToString = true
@@ -828,16 +828,10 @@ func (a *Agent) RunRPC() {
 				} else {
 					ret.Encode("ok")
 					msg.Respond(resp)
-					err := a.AgentUpdate(p.Data["url"], p.Data["inno"], target)
-					if err != nil {
-						atomic.StoreUint32(&agentUpdateLocker, 0)
-						return
+					defer atomic.StoreUint32(&agentUpdateLocker, 0)
+					if err := a.stageRecoverableUpdate(p.Data["url"], target, p.Data["sha256"]); err != nil {
+						a.Logger.Errorf("Agent update to %s was not staged: %v", target, err)
 					}
-					atomic.StoreUint32(&agentUpdateLocker, 0)
-					nc.Flush()
-					nc.Close()
-					a.ControlService(winSvcName, "stop")
-					os.Exit(0)
 				}
 			}(payload)
 
@@ -847,6 +841,7 @@ func (a *Agent) RunRPC() {
 				ret := codec.NewEncoderBytes(&resp, new(codec.MsgpackHandle))
 				ret.Encode("ok")
 				msg.Respond(resp)
+				a.removeUpdateRecovery()
 				a.AgentUninstall(p.Code)
 				nc.Flush()
 				nc.Close()
@@ -1290,7 +1285,10 @@ func (a *Agent) RunRPC() {
 		}
 	})
 
-	if err := nc.Flush(); err != nil {
+	if subscribeErr != nil {
+		a.Logger.Fatalln("Agent RPC subscription failed:", subscribeErr)
+	}
+	if err := nc.FlushTimeout(5 * time.Second); err != nil {
 		a.Logger.Errorf("nats: subscribing to %s failed: %v (status %s)",
 			a.NatsServer, err, nc.Status())
 	}
@@ -1299,6 +1297,7 @@ func (a *Agent) RunRPC() {
 		a.Logger.Errorln(err)
 		os.Exit(1)
 	}
+	go a.confirmUpdateReady(nc)
 
 	wg.Wait()
 }
