@@ -100,6 +100,16 @@ func (a *Agent) RunRPC() {
 		}
 
 		switch payload.Func {
+		case "cortendesk_probe", "cortendesk_password":
+			go func(p *NatsMsg) {
+				defer a.recoverFilesRPC("cortendesk", msg)
+				result := cortendeskRPC(p.Func, p.Data)
+				var response []byte
+				if codec.NewEncoderBytes(&response, new(codec.MsgpackHandle)).Encode(result) == nil {
+					_ = msg.Respond(response)
+				}
+			}(payload)
+
 		case "ping":
 			go func() {
 				var resp []byte
