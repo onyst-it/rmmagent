@@ -4,13 +4,13 @@
             "Major": 2,
             "Minor": 12,
             "Patch": 0,
-            "Build": 9
+            "Build": 10
         },
         "ProductVersion": {
             "Major": 2,
             "Minor": 12,
             "Patch": 0,
-            "Build": 9
+            "Build": 10
         },
         "FileFlagsMask": "3f",
         "FileFlags ": "00",
@@ -22,14 +22,14 @@
         "Comments": "",
         "CompanyName": "AmidaWare Inc",
         "FileDescription": "Tactical RMM Agent",
-        "FileVersion": "2.12.0.9",
+        "FileVersion": "2.12.0.10",
         "InternalName": "tacticalrmm.exe",
         "LegalCopyright": "Copyright (c) 2026 AmidaWare Inc",
         "LegalTrademarks": "",
         "OriginalFilename": "tacticalrmm.exe",
         "PrivateBuild": "",
         "ProductName": "Tactical RMM Agent",
-        "ProductVersion": "2.12.0.9",
+        "ProductVersion": "2.12.0.10",
         "SpecialBuild": ""
     },
     "VarFileInfo": {
