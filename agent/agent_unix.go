@@ -863,10 +863,6 @@ func (a *Agent) GetInstalledSoftware() []trmm.WinSoftwareList { return []trmm.Wi
 
 func (a *Agent) ChecksRunning() bool { return false }
 
-func (a *Agent) reportChocolateyStatus() {}
-
-func (a *Agent) InstallWithChoco(name string) (string, error) { return "", nil }
-
 func (a *Agent) GetWinUpdates() {}
 
 func (a *Agent) InstallUpdates(guids []string) {}

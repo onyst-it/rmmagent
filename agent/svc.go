@@ -101,7 +101,6 @@ func (a *Agent) AgentSvc(nc *nats.Conn) {
 
 	time.Sleep(time.Duration(randRange(1, 3)) * time.Second)
 	if runtime.GOOS == "windows" && !conf.LimitData {
-		go a.reportChocolateyStatus()
 		a.AgentStartup()
 		a.SendSoftware()
 	}

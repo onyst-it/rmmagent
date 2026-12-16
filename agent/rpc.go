@@ -37,8 +37,6 @@ type NatsMsg struct {
 	ScheduledTask          SchedTask         `json:"schedtaskpayload"`
 	RecoveryCommand        string            `json:"recoverycommand"`
 	UpdateGUIDs            []string          `json:"guids"`
-	ChocoProgName          string            `json:"choco_prog_name"`
-	PendingActionPK        int               `json:"pending_action_pk"`
 	PatchMgmt              bool              `json:"patch_mgmt"`
 	ID                     int               `json:"id"`
 	Code                   string            `json:"code"`
@@ -777,19 +775,11 @@ func (a *Agent) RunRPC() {
 			go a.InstallNushell(true)
 		case "installdeno":
 			go a.InstallDeno(true)
-		case "installchoco":
-			a.Logger.Info("Ignored legacy Chocolatey bootstrap request. Chocolatey installation is managed separately.")
 		case "installwithchoco":
-			go func(p *NatsMsg) {
-				var resp []byte
-				ret := codec.NewEncoderBytes(&resp, new(codec.MsgpackHandle))
-				ret.Encode("ok")
-				msg.Respond(resp)
-				out, _ := a.InstallWithChoco(p.ChocoProgName)
-				results := map[string]string{"results": out}
-				url := fmt.Sprintf("/api/v4/%s/%d/chocoresult/", a.AgentID, p.PendingActionPK)
-				a.rClient.R().SetBody(results).Patch(url)
-			}(payload)
+			// Reject queued requests from servers that still offer the old catalog.
+			var resp []byte
+			codec.NewEncoderBytes(&resp, new(codec.MsgpackHandle)).Encode("unsupported")
+			msg.Respond(resp)
 		case "getwinupdates":
 			go func() {
 				if !atomic.CompareAndSwapUint32(&getWinUpdateLocker, 0, 1) {

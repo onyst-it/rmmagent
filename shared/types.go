@@ -119,11 +119,6 @@ type AgentNeedsReboot struct {
 	NeedsReboot bool   `json:"needs_reboot"`
 }
 
-type ChocoInstalled struct {
-	AgentID   string `json:"agent_id"`
-	Installed bool   `json:"installed"`
-}
-
 // Disk holds physical disk info
 type Disk struct {
 	Device  string  `json:"device"`
