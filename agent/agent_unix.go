@@ -112,11 +112,11 @@ func (a *Agent) SystemRebootRequired() (bool, error) {
 	return false, nil
 }
 
-func (a *Agent) LoggedOnUser() string {
+func (a *Agent) loggedOnUser() (string, *windowsUserContext) {
 	var ret string
 	users, err := psHost.Users()
 	if err != nil {
-		return ret
+		return ret, nil
 	}
 
 	// return the first logged in user
@@ -126,7 +126,7 @@ func (a *Agent) LoggedOnUser() string {
 			break
 		}
 	}
-	return ret
+	return ret, nil
 }
 
 func (a *Agent) osString() string {

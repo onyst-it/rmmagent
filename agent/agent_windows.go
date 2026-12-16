@@ -41,7 +41,6 @@ import (
 	nats "github.com/nats-io/nats.go"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/ugorji/go/codec"
-	wapf "github.com/wh1te909/go-win64api"
 	trmm "github.com/wh1te909/trmm-shared"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -497,44 +496,6 @@ func (a *Agent) GetDisks() []trmm.Disk {
 		ret = append(ret, d)
 	}
 	return ret
-}
-
-// LoggedOnUser returns the first logged on user it finds
-func (a *Agent) LoggedOnUser() string {
-	pyCode := `
-import psutil
-
-try:
-	u = psutil.users()[0].name
-	if u.isascii():
-		print(u, end='')
-	else:
-		print('notascii', end='')
-except Exception as e:
-	print("None", end='')
-
-`
-	// try with psutil first, if fails, fallback to golang
-	user, err := a.RunPythonCode(pyCode, 5, []string{})
-	if err == nil && user != "notascii" {
-		return user
-	}
-
-	users, err := wapf.ListLoggedInUsers()
-	if err != nil {
-		a.Logger.Debugln("LoggedOnUser error", err)
-		return "None"
-	}
-
-	if len(users) == 0 {
-		return "None"
-	}
-
-	for _, u := range users {
-		// remove the computername or domain
-		return strings.Split(u.FullUser(), `\`)[1]
-	}
-	return "None"
 }
 
 // ShowStatus prints windows service status

@@ -20,6 +20,19 @@ import (
 	trmm "github.com/wh1te909/trmm-shared"
 )
 
+type windowsUserContext struct {
+	AccountType string `json:"account_type,omitempty"`
+	ADJoined    *bool  `json:"ad_joined,omitempty"`
+	ADDomain    string `json:"ad_domain,omitempty"`
+	EntraJoined *bool  `json:"entra_joined,omitempty"`
+	Admin       *bool  `json:"admin,omitempty"`
+}
+
+type agentInfo struct {
+	trmm.AgentInfoNats
+	WindowsUser *windowsUserContext `json:"windows_user,omitempty"`
+}
+
 func (a *Agent) NatsMessage(nc *nats.Conn, mode string) {
 	var resp []byte
 	var payload interface{}
@@ -43,16 +56,20 @@ func (a *Agent) NatsMessage(nc *nats.Conn, mode string) {
 		if err != nil {
 			reboot = false
 		}
-		payload = trmm.AgentInfoNats{
-			Agentid:      a.AgentID,
-			Username:     a.LoggedOnUser(),
-			Hostname:     a.Hostname,
-			OS:           osinfo,
-			Platform:     runtime.GOOS,
-			TotalRAM:     a.TotalRAM(),
-			BootTime:     a.BootTime(),
-			RebootNeeded: reboot,
-			GoArch:       a.GoArch,
+		username, windowsUser := a.loggedOnUser()
+		payload = agentInfo{
+			AgentInfoNats: trmm.AgentInfoNats{
+				Agentid:      a.AgentID,
+				Username:     username,
+				Hostname:     a.Hostname,
+				OS:           osinfo,
+				Platform:     runtime.GOOS,
+				TotalRAM:     a.TotalRAM(),
+				BootTime:     a.BootTime(),
+				RebootNeeded: reboot,
+				GoArch:       a.GoArch,
+			},
+			WindowsUser: windowsUser,
 		}
 	case "agent-wmi":
 		payload = trmm.WinWMINats{
