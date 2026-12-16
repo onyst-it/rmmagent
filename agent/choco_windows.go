@@ -15,61 +15,34 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"time"
 
 	rmm "github.com/amidaware/rmmagent/shared"
-	"github.com/go-resty/resty/v2"
 )
 
-func (a *Agent) InstallChoco() {
-
-	var result rmm.ChocoInstalled
-	result.AgentID = a.AgentID
-	result.Installed = false
-
-	rClient := resty.New()
-	rClient.SetTimeout(30 * time.Second)
-	if len(a.Proxy) > 0 {
-		rClient.SetProxy(a.Proxy)
+func (a *Agent) reportChocolateyStatus() {
+	info, err := os.Stat(chocolateyExecutable())
+	if err != nil && !os.IsNotExist(err) {
+		a.Logger.Warnf("Check Chocolatey installation: %v", err)
+		return
 	}
-
-	url := "/api/v3/choco/"
-	r, err := rClient.R().Get("https://chocolatey.org/install.ps1")
+	result := rmm.ChocoInstalled{AgentID: a.AgentID, Installed: err == nil && info.Mode().IsRegular()}
+	r, err := a.rClient.R().SetBody(result).Post("/api/v3/choco/")
 	if err != nil {
-		a.Logger.Debugln(err)
-		a.rClient.R().SetBody(result).Post(url)
-		return
+		a.Logger.Warnf("Report Chocolatey installation: %v", err)
+	} else if r.IsError() {
+		a.Logger.Warnf("Report Chocolatey installation: HTTP %d", r.StatusCode())
 	}
-	if r.IsError() {
-		a.rClient.R().SetBody(result).Post(url)
-		return
-	}
+}
 
-	_, _, exitcode, err := a.RunScript(string(r.Body()), "powershell", []string{}, 900, false, []string{}, false, "")
-	if err != nil {
-		a.Logger.Debugln(err)
-		a.rClient.R().SetBody(result).Post(url)
-		return
+func chocolateyExecutable() string {
+	if exe, err := exec.LookPath("choco.exe"); err == nil && exe != "" {
+		return exe
 	}
-
-	if exitcode != 0 {
-		a.rClient.R().SetBody(result).Post(url)
-		return
-	}
-
-	result.Installed = true
-	a.rClient.R().SetBody(result).Post(url)
+	return filepath.Join(os.Getenv("PROGRAMDATA"), `chocolatey\bin\choco.exe`)
 }
 
 func (a *Agent) InstallWithChoco(name string) (string, error) {
-	var exe string
-	choco, err := exec.LookPath("choco.exe")
-	if err != nil || choco == "" {
-		exe = filepath.Join(os.Getenv("PROGRAMDATA"), `chocolatey\bin\choco.exe`)
-	} else {
-		exe = choco
-	}
-	out, err := CMD(exe, []string{"install", name, "--yes", "--force", "--force-dependencies", "--no-progress"}, 1200, false)
+	out, err := CMD(chocolateyExecutable(), []string{"install", name, "--yes", "--force", "--force-dependencies", "--no-progress"}, 1200, false)
 	if err != nil {
 		a.Logger.Errorln(err)
 		return err.Error(), err

@@ -778,7 +778,7 @@ func (a *Agent) RunRPC() {
 		case "installdeno":
 			go a.InstallDeno(true)
 		case "installchoco":
-			go a.InstallChoco()
+			a.Logger.Info("Ignored legacy Chocolatey bootstrap request. Chocolatey installation is managed separately.")
 		case "installwithchoco":
 			go func(p *NatsMsg) {
 				var resp []byte
