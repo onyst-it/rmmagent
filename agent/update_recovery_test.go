@@ -25,6 +25,13 @@ func (s *testUpdateService) Status() (service.Status, error) {
 	return service.StatusStopped, nil
 }
 
+func (s *testUpdateService) ActivePID() int {
+	if s.running {
+		return 1
+	}
+	return 0
+}
+
 func (s *testUpdateService) Stop() error {
 	s.running = false
 	s.stops++

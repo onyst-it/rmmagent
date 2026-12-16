@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
 )
 
 func sameUpdatePath(a, b string) bool {
@@ -57,15 +59,20 @@ func updateServiceAlreadyStopped(err error) bool {
 	return errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE)
 }
 
-func updateProcessAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+func activeUpdatePID(name string) int {
+	manager, err := mgr.Connect()
 	if err != nil {
-		return false
+		return 0
 	}
-	defer windows.CloseHandle(handle)
-	status, err := windows.WaitForSingleObject(handle, 0)
-	return err == nil && status == uint32(windows.WAIT_TIMEOUT)
+	defer manager.Disconnect()
+	target, err := manager.OpenService(name)
+	if err != nil {
+		return 0
+	}
+	defer target.Close()
+	status, err := target.Query()
+	if err != nil || status.State != svc.Running {
+		return 0
+	}
+	return int(status.ProcessId)
 }

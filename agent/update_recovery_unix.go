@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -68,7 +70,32 @@ func applyUpdateBinaryPolicy(to string) error {
 	return nil
 }
 
-func updateProcessAlive(pid int) bool { return pid > 0 && syscall.Kill(pid, 0) == nil }
+var launchdUpdatePID = regexp.MustCompile(`"PID"\s*=\s*(\d+);`)
+
+func activeUpdatePID(name string) int {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var value string
+	if runtime.GOOS == "darwin" {
+		out, err := exec.CommandContext(ctx, "launchctl", "list", name).Output()
+		match := launchdUpdatePID.FindSubmatch(out)
+		if err != nil || len(match) != 2 {
+			return 0
+		}
+		value = string(match[1])
+	} else {
+		out, err := exec.CommandContext(ctx, "systemctl", "show", "--property=MainPID", "--value", name+".service").Output()
+		if err != nil {
+			return 0
+		}
+		value = strings.TrimSpace(string(out))
+	}
+	pid, err := strconv.Atoi(value)
+	if err != nil || pid <= 0 || syscall.Kill(pid, 0) != nil {
+		return 0
+	}
+	return pid
+}
 
 func updateServiceAlreadyStopped(err error) bool {
 	if runtime.GOOS != "darwin" {
