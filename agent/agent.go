@@ -580,6 +580,9 @@ func (a *Agent) setupNatsOptions() []nats.Option {
 	opts := make([]nats.Option, 0)
 	opts = append(opts, nats.Name(a.AgentID))
 	opts = append(opts, nats.UserInfo(a.AgentID, a.Token))
+	if a.Cert != "" {
+		opts = append(opts, nats.RootCAs(a.Cert))
+	}
 	opts = append(opts, nats.ReconnectWait(time.Duration(reconnectWait)*time.Second))
 	opts = append(opts, nats.RetryOnFailedConnect(true))
 	opts = append(opts, nats.IgnoreAuthErrorAbort())
