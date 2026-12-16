@@ -104,6 +104,9 @@ func (a *Agent) AgentSvc(nc *nats.Conn) {
 		a.AgentStartup()
 		a.SendSoftware()
 	}
+	if runtime.GOOS == "windows" {
+		go a.runCortenDeskPolicy()
+	}
 
 	if runtime.GOOS == "darwin" {
 		go a.FixVenturaMesh()
