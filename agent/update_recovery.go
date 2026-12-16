@@ -123,9 +123,8 @@ func (a *Agent) stageRecoverableUpdate(rawURL, version, digest string) error {
 	if a.Proxy != "" {
 		client.SetProxy(a.Proxy)
 	}
-	if a.Cert != "" {
-		client.SetRootCertificate(a.Cert)
-	}
+	// The pinned release hostname uses public HTTPS. The agent's private CA
+	// belongs to its enrolled API and NATS connections, not the release client.
 	stream, err := client.R().SetDoNotParseResponse(true).Get(rawURL)
 	if err != nil {
 		return fmt.Errorf("download agent update: %w", err)
