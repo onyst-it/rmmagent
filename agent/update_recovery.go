@@ -48,7 +48,15 @@ type updateServiceControl interface {
 	Status() (service.Status, error)
 	Start() error
 	Stop() error
+	ActivePID() int
 }
+
+type managedUpdateAgent struct {
+	service.Service
+	name string
+}
+
+func (s managedUpdateAgent) ActivePID() int { return activeUpdatePID(s.name) }
 
 func installedUpdateFiles() updateFiles {
 	binary := nixAgentBin
@@ -269,10 +277,11 @@ func (w *updateWorker) Start(self service.Service) error {
 	if runtime.GOOS == "windows" {
 		name = winSvcName
 	}
-	agent, err := service.New(w, &service.Config{Name: name})
+	target, err := service.New(w, &service.Config{Name: name})
 	if err != nil {
 		return err
 	}
+	agent := managedUpdateAgent{Service: target, name: name}
 	go func() {
 		if err := applyUpdateTransaction(w.files, agent, waitForUpdatedAgent); err != nil {
 			log.Printf("Agent update recovery: %v", err)
@@ -370,9 +379,14 @@ func restoreAgentUpdate(f updateFiles, state updateTransaction, agent updateServ
 			return errors.Join(failure, fmt.Errorf("restart previous agent: %w", err))
 		}
 	}
+	var priorPID int
 	if err := waitForUpdateHealth(25*time.Second, func() bool {
-		status, err := agent.Status()
-		return err == nil && status == service.StatusRunning
+		active := agent.ActivePID()
+		if priorPID != active {
+			priorPID = active
+			return false
+		}
+		return active > 0
 	}); err != nil {
 		return errors.Join(failure, fmt.Errorf("previous agent did not stay running: %w", err))
 	}
@@ -394,15 +408,15 @@ func waitForUpdatedAgent(f updateFiles, state updateTransaction, agent updateSer
 	var pid int
 	return waitForUpdateHealth(updateHealthTimeout, func() bool {
 		var ready updateReady
-		if readUpdateJSON(f.path(updateReadyFile), &ready) != nil || ready.ID != state.ID || !updateProcessAlive(ready.PID) {
+		if readUpdateJSON(f.path(updateReadyFile), &ready) != nil || ready.ID != state.ID ||
+			ready.PID <= 0 || agent.ActivePID() != ready.PID {
 			return false
 		}
 		if pid != ready.PID {
 			pid = ready.PID
 			return false
 		}
-		status, err := agent.Status()
-		return err == nil && status == service.StatusRunning
+		return true
 	})
 }
 
