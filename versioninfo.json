@@ -22,14 +22,14 @@
         "Comments": "",
         "CompanyName": "AmidaWare Inc",
         "FileDescription": "Tactical RMM Agent",
-        "FileVersion": "v2.12.0.7",
+        "FileVersion": "2.12.0.7",
         "InternalName": "tacticalrmm.exe",
         "LegalCopyright": "Copyright (c) 2026 AmidaWare Inc",
         "LegalTrademarks": "",
         "OriginalFilename": "tacticalrmm.exe",
         "PrivateBuild": "",
         "ProductName": "Tactical RMM Agent",
-        "ProductVersion": "v2.12.0.7",
+        "ProductVersion": "2.12.0.7",
         "SpecialBuild": ""
     },
     "VarFileInfo": {

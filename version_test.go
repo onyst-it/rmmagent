@@ -48,8 +48,8 @@ func TestReleaseVersionMetadata(t *testing.T) {
 			t.Errorf("Windows numeric resource has version %s, want %s", got, version)
 		}
 	}
-	if resource.StringFileInfo.FileVersion != "v"+version || resource.StringFileInfo.ProductVersion != "v"+version {
-		t.Errorf("Windows string resource must match v%s", version)
+	if resource.StringFileInfo.FileVersion != version || resource.StringFileInfo.ProductVersion != version {
+		t.Errorf("Windows string resource must match %s", version)
 	}
 
 	var manifest struct {
