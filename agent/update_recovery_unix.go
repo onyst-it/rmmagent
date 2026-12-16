@@ -15,9 +15,13 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/kardianos/service"
 )
 
 func sameUpdatePath(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) }
+
+func stopManagedAgent(target service.Service, _ string) error { return target.Stop() }
 
 func secureUpdateDirectory(path string) error {
 	if os.Geteuid() != 0 {

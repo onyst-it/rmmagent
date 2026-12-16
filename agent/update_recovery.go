@@ -33,6 +33,7 @@ const (
 
 type updateTransaction struct {
 	ID, Version, CandidateSHA, PriorSHA, Phase, Result string
+	RecoverySHA                                        string
 }
 
 type updateReady struct {
@@ -57,6 +58,7 @@ type managedUpdateAgent struct {
 }
 
 func (s managedUpdateAgent) ActivePID() int { return activeUpdatePID(s.name) }
+func (s managedUpdateAgent) Stop() error    { return stopManagedAgent(s.Service, s.name) }
 
 func installedUpdateFiles() updateFiles {
 	binary := nixAgentBin
@@ -105,6 +107,11 @@ func (a *Agent) stageRecoverableUpdate(rawURL, version, digest string) error {
 		if state.Version != version || state.CandidateSHA != digest {
 			return errors.New("another update is already staged")
 		}
+		if state.RecoverySHA != "" {
+			if err := verifyUpdateBinary(files.path("recovery.exe"), state.RecoverySHA); err != nil {
+				return fmt.Errorf("verify staged recovery executable: %w", err)
+			}
+		}
 		return startUpdateRecoveryService(files)
 	}
 	if state.Phase == "finished" && state.Version == version && state.Result != "installed" {
@@ -135,7 +142,7 @@ func (a *Agent) stageRecoverableUpdate(rawURL, version, digest string) error {
 	}
 	candidate := files.path("candidate")
 	if err := writeUpdateFile(candidate, io.LimitReader(stream.RawBody(), updateMaxBytes+1), 0700); err != nil {
-		return err
+		return fmt.Errorf("stage candidate: %w", err)
 	}
 	if err := verifyUpdateBinary(candidate, digest); err != nil {
 		return err
@@ -146,28 +153,43 @@ func (a *Agent) stageRecoverableUpdate(rawURL, version, digest string) error {
 		return err
 	}
 	if err := copyUpdateFile(files.binary, files.path("previous"), 0700); err != nil {
-		return err
+		return fmt.Errorf("stage the previous agent backup: %w", err)
 	}
 	if err := verifyUpdateBinary(files.path("previous"), priorDigest); err != nil {
 		return err
 	}
-	// The independent supervisor is the current trusted binary, not the download.
-	runner := files.path("recovery.exe")
-	if err := copyUpdateFile(files.path("previous"), runner, 0700); err != nil {
-		return err
-	}
-	if err := verifyUpdateBinary(runner, priorDigest); err != nil {
-		return err
+	recoveryDigest, err := files.prepareRecoveryBinary(priorDigest, state.RecoverySHA)
+	if err != nil {
+		return fmt.Errorf("prepare the independent recovery service: %w", err)
 	}
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return err
 	}
-	state = updateTransaction{ID: hex.EncodeToString(id[:]), Version: version, CandidateSHA: digest, PriorSHA: priorDigest, Phase: "prepared"}
+	state = updateTransaction{ID: hex.EncodeToString(id[:]), Version: version, CandidateSHA: digest, PriorSHA: priorDigest, RecoverySHA: recoveryDigest, Phase: "prepared"}
 	if err := files.save(state); err != nil {
-		return err
+		return fmt.Errorf("persist prepared update: %w", err)
 	}
 	return startUpdateRecoveryService(files)
+}
+
+func (f updateFiles) prepareRecoveryBinary(priorDigest, registeredDigest string) (string, error) {
+	runner := f.path("recovery.exe")
+	if registeredDigest != "" {
+		return registeredDigest, verifyUpdateBinary(runner, registeredDigest)
+	}
+	err := verifyUpdateBinary(runner, priorDigest)
+	if err == nil {
+		return priorDigest, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("existing recovery executable could not be verified: %w", err)
+	}
+	// Install the first supervisor from the verified previous agent.
+	if err := copyUpdateFile(f.path("previous"), runner, 0700); err != nil {
+		return "", err
+	}
+	return priorDigest, verifyUpdateBinary(runner, priorDigest)
 }
 
 func validateUpdateArtifact(rawURL, version, digest, current, arch string) error {
