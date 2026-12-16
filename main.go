@@ -11,6 +11,8 @@ https://license.tacticalrmm.com
 
 package main
 
+//go:generate go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0 -platform-specific
+
 import (
 	"flag"
 	"fmt"

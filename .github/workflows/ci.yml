@@ -32,6 +32,7 @@ jobs:
       
       - name: Ensure windows agent compiles
         run: |
+          go generate .
           ARCHS='amd64 386'
           for i in ${ARCHS}; do
             env CGO_ENABLED=0 GOOS=windows GOARCH=${i} go build -ldflags "-s -w"
