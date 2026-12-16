@@ -37,6 +37,7 @@ type cortenDeskPolicy struct {
 	RelayServer   string `json:"relay_server"`
 	ClientAPI     string `json:"client_api_origin"`
 	PublicKey     string `json:"public_key"`
+	UseWebSocket  bool   `json:"use_websocket"`
 }
 
 func (a *Agent) fetchCortenDeskPolicy(ctx context.Context) *cortenDeskPolicy {
@@ -100,18 +101,18 @@ func (a *Agent) enforceCortenDeskPolicy(policy *cortenDeskPolicy) string {
 }
 
 func enforceRustDeskOptions(ctx context.Context, exe string, policy *cortenDeskPolicy) string {
-	for _, option := range rustDeskOptions(policy.IDServer, policy.RelayServer, policy.ClientAPI, policy.PublicKey) {
+	for _, option := range rustDeskOptions(policy.IDServer, policy.RelayServer, policy.ClientAPI, policy.PublicKey, policy.UseWebSocket) {
 		value, ok := runRustDesk(ctx, exe, "--option", option.name)
 		if !ok || option.value == "" {
 			return "configuration_failed"
 		}
-		if value == option.value {
+		if option.matches(value) {
 			continue
 		}
 		if _, ok := runRustDesk(ctx, exe, "--option", option.name, option.value); !ok {
 			return "configuration_failed"
 		}
-		if actual, ok := runRustDesk(ctx, exe, "--option", option.name); !ok || actual != option.value {
+		if actual, ok := runRustDesk(ctx, exe, "--option", option.name); !ok || !option.matches(actual) {
 			return "configuration_failed"
 		}
 	}

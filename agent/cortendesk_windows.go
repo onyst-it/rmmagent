@@ -39,9 +39,9 @@ func cortendeskCommand(operation string, data map[string]string) (status, id str
 
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	for _, option := range rustDeskOptions(data["id_server"], data["relay_server"], data["api_server"], data["public_key"]) {
+	for _, option := range rustDeskOptions(data["id_server"], data["relay_server"], data["api_server"], data["public_key"], data["use_websocket"] == "true") {
 		value, ok := runRustDesk(ctx, exe, "--option", option.name)
-		if !ok || option.value == "" || value != option.value {
+		if !ok || option.value == "" || !option.matches(value) {
 			return "configuration_mismatch", ""
 		}
 	}
@@ -84,9 +84,19 @@ type rustDeskOption struct {
 	value string
 }
 
-func rustDeskOptions(idServer, relayServer, apiServer, key string) []rustDeskOption {
+func (option rustDeskOption) matches(actual string) bool {
+	return actual == option.value || (actual == "" && option.value == "N" &&
+		(option.name == "allow-websocket" || option.name == "direct-server"))
+}
+
+func rustDeskOptions(idServer, relayServer, apiServer, key string, useWebSocket bool) []rustDeskOption {
+	websocket := "N"
+	if useWebSocket {
+		websocket = "Y"
+	}
 	return []rustDeskOption{
 		{"direct-server", "N"},
+		{"allow-websocket", websocket},
 		{"key", key},
 		{"relay-server", relayServer},
 		{"api-server", apiServer},
