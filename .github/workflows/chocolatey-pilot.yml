@@ -1,0 +1,41 @@
+name: Build Chocolatey startup pilot
+
+on:
+  push:
+    branches: [chocolatey-startup-pilot]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4bda7a6c7486b6a53fe303446f481ce9c3c09686
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+
+      - name: Verify version and update tests
+        run: go test . ./agent -run '^Test(ReleaseVersionMetadata|CompareStableAgentVersions|Update.*|RecoverableUpdate.*)$'
+
+      - name: Cross-compile Windows pilot
+        run: |
+          go generate .
+          mkdir -p pilot-dist
+          output=pilot-dist/tacticalagent-v2.12.0.11-windows-amd64-unsigned.exe
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w -H=windowsgui' -o "$output" .
+          git rev-parse HEAD > pilot-dist/source-commit
+          (cd pilot-dist && sha256sum *.exe > build-sha256.txt)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: chocolatey-startup-windows-pilot
+          path: pilot-dist/
+          if-no-files-found: error
+          retention-days: 1
