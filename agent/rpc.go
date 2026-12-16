@@ -804,6 +804,13 @@ func (a *Agent) RunRPC() {
 			go func(p *NatsMsg) {
 				var resp []byte
 				ret := codec.NewEncoderBytes(&resp, new(codec.MsgpackHandle))
+				target := p.Data["version"]
+				order, comparable := compareStableAgentVersions(a.Version, target)
+				if p.Data["force"] != "true" && comparable && order >= 0 {
+					ret.Encode("alreadycurrent")
+					msg.Respond(resp)
+					return
+				}
 				if !atomic.CompareAndSwapUint32(&agentUpdateLocker, 0, 1) {
 					a.Logger.Debugln("Agent update already running")
 					ret.Encode("updaterunning")
@@ -811,7 +818,7 @@ func (a *Agent) RunRPC() {
 				} else {
 					ret.Encode("ok")
 					msg.Respond(resp)
-					err := a.AgentUpdate(p.Data["url"], p.Data["inno"], p.Data["version"])
+					err := a.AgentUpdate(p.Data["url"], p.Data["inno"], target)
 					if err != nil {
 						atomic.StoreUint32(&agentUpdateLocker, 0)
 						return
