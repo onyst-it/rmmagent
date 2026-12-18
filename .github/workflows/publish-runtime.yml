@@ -1,0 +1,22 @@
+name: Publish verified agent runtimes
+on:
+  push:
+    branches: [master]
+    paths: [releases/approved.json]
+permissions:
+  contents: write
+concurrency: onyst-agent-releases
+jobs:
+  release:
+    if: github.repository == 'onyst-it/rmmagent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Publish only reviewed, digest-pinned agent binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 releases/publish.py

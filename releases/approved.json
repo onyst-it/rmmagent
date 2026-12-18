@@ -1,0 +1,9 @@
+{
+  "2.12.0.12": {
+    "commit": "9320ea0136abe5bd3a335c0f829eadadf2ff4b43",
+    "artifacts": {
+      "windows-amd64.exe": "1adb96476fefe8d6c332ea67e678bf5f2f41e1166e7e490b9f17947715ab6757",
+      "linux-amd64": "8765f55cf1a8486540632717a9ad75b241b2c03089d8aa039b81ebe5e49c2e8c"
+    }
+  }
+}
