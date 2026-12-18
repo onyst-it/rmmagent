@@ -806,8 +806,14 @@ func (a *Agent) RunRPC() {
 				ret := codec.NewEncoderBytes(&resp, new(codec.MsgpackHandle))
 				target := p.Data["version"]
 				order, comparable := compareStableAgentVersions(a.Version, target)
-				if p.Data["force"] != "true" && comparable && order >= 0 {
+				if comparable && order >= 0 && p.Data["rollback"] != "approved" {
 					ret.Encode("alreadycurrent")
+					msg.Respond(resp)
+					return
+				}
+				if err := authorizeUpdate(p.Data, a.Version, a.GoArch, a.AgentID, time.Now()); err != nil {
+					a.Logger.Errorf("Rejected update: %v", err)
+					ret.Encode("rejected")
 					msg.Respond(resp)
 					return
 				}
@@ -819,7 +825,7 @@ func (a *Agent) RunRPC() {
 					ret.Encode("ok")
 					msg.Respond(resp)
 					defer atomic.StoreUint32(&agentUpdateLocker, 0)
-					if err := a.stageRecoverableUpdate(p.Data["url"], target, p.Data["sha256"]); err != nil {
+					if err := a.stageRecoverableUpdate(p.Data); err != nil {
 						a.Logger.Errorf("Agent update to %s was not staged: %v", target, err)
 					}
 				}

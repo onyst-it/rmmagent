@@ -84,8 +84,9 @@ func (f updateFiles) save(state updateTransaction) error {
 	return writeUpdateFile(f.path(updateStateFile), strings.NewReader(string(data)), 0600)
 }
 
-func (a *Agent) stageRecoverableUpdate(rawURL, version, digest string) error {
-	if err := validateUpdateArtifact(rawURL, version, digest, a.Version, a.GoArch); err != nil {
+func (a *Agent) stageRecoverableUpdate(payload map[string]string) error {
+	rawURL, version, digest := payload["url"], payload["version"], payload["sha256"]
+	if err := authorizeUpdate(payload, a.Version, a.GoArch, a.AgentID, time.Now()); err != nil {
 		return err
 	}
 	files := installedUpdateFiles()
@@ -126,7 +127,7 @@ func (a *Agent) stageRecoverableUpdate(rawURL, version, digest string) error {
 	}
 
 	// A damaged or blocked candidate must leave the original service running.
-	client := resty.New().SetTimeout(3 * time.Minute).SetRedirectPolicy(resty.NoRedirectPolicy())
+	client := resty.New().SetTimeout(3 * time.Minute).SetRedirectPolicy(releaseRedirect{})
 	if a.Proxy != "" {
 		client.SetProxy(a.Proxy)
 	}
@@ -134,7 +135,7 @@ func (a *Agent) stageRecoverableUpdate(rawURL, version, digest string) error {
 	// belongs to its enrolled API and NATS connections, not the release client.
 	stream, err := client.R().SetDoNotParseResponse(true).Get(rawURL)
 	if err != nil {
-		return fmt.Errorf("download agent update: %w", err)
+		return errors.New("download agent update failed")
 	}
 	defer stream.RawBody().Close()
 	if stream.StatusCode() != http.StatusOK || stream.RawResponse.ContentLength > updateMaxBytes {
@@ -200,6 +201,9 @@ func validateUpdateArtifact(rawURL, version, digest, current, arch string) error
 	expected, err := hex.DecodeString(digest)
 	if err != nil || len(expected) != sha256.Size || digest != strings.ToLower(digest) {
 		return errors.New("recoverable updates require an approved SHA-256 digest")
+	}
+	if expected, _ := githubRuntime(version, arch); rawURL == expected && strings.Count(version, ".") == 3 && !strings.HasPrefix(version, "v") {
+		return nil
 	}
 	endpoint, err := url.Parse(rawURL)
 	filename := fmt.Sprintf("tacticalagent-v%s-%s-%s", version, runtime.GOOS, arch)
