@@ -7,6 +7,7 @@ import (
 	"github.com/StackExchange/wmi"
 	"github.com/go-ole/go-ole"
 	"github.com/go-ole/go-ole/oleutil"
+	"golang.org/x/sys/windows/registry"
 )
 
 const tpmNS = `root\CIMV2\Security\MicrosoftTpm`
@@ -77,6 +78,14 @@ func (a *Agent) runWindowsOverview() {
 
 func windowsOverview() map[string]interface{} {
 	out := map[string]interface{}{"collected": time.Now().UTC().Format(time.RFC3339)}
+	// Report explicit local opt-ins only. Never read a journal or key here.
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\ONYST\CredentialRotation`, registry.QUERY_VALUE); err == nil {
+		for _, kind := range []string{"admin", "rustdesk"} {
+			value, _, err := k.GetIntegerValue(kind + "Enabled")
+			out[kind+"_rotation_enabled"] = err == nil && value == 1
+		}
+		k.Close()
+	}
 	var chips []struct{ SpecVersion string }
 	if wmi.Query("SELECT SpecVersion FROM Win32_Tpm", &chips, ".", tpmNS) == nil {
 		out["tpm_present"] = len(chips) > 0

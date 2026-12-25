@@ -100,6 +100,13 @@ func (a *Agent) RunRPC() {
 		switch payload.Func {
 		case "managed_rotation":
 			go func(p *NatsMsg) {
+				// Let the controller retry the same operation on failure.
+				// A panic may contain sensitive response data.
+				defer func() {
+					if recover() != nil {
+						a.Logger.Errorln("Managed rotation interrupted")
+					}
+				}()
 				result := rotationRPC(p.Data)
 				var response []byte
 				if codec.NewEncoderBytes(&response, new(codec.MsgpackHandle)).Encode(result) == nil {
