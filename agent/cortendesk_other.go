@@ -7,3 +7,4 @@ func cortendeskRPC(_ string, _ map[string]string) map[string]string {
 }
 
 func (a *Agent) runCortenDeskPolicy() {}
+func (a *Agent) runWindowsOverview()  {}

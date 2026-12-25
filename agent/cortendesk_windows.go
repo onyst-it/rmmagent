@@ -60,6 +60,9 @@ func cortendeskCommand(operation string, data map[string]string) (status, id str
 	}
 	// The documented stock CLI uses a process argument. Windows auditing and
 	// endpoint telemetry can capture it. The server enables this mode explicitly.
+	if !rotationIdle() {
+		return "in_use_or_unknown", ""
+	}
 	result, ok := runRustDesk(ctx, exe, "--password", data["password"])
 	if !ok || result != "Done!" {
 		return "apply_unconfirmed", ""
