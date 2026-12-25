@@ -36,21 +36,105 @@ func volumeProperty(obj *ole.IDispatch, method, property string) *ole.VARIANT {
 	return valueOf(r.ToIDispatch(), property)
 }
 
+func volumeText(obj *ole.IDispatch, name string) string {
+	prop := valueOf(obj, name)
+	if prop == nil {
+		return ""
+	}
+	defer prop.Clear()
+	s, _ := prop.Value().(string)
+	return s
+}
+
+// Ask Windows only for identifiers of numerical recovery protectors (type 3).
+// If the provider is inaccessible we report unknown rather than zero.
+func recoveryIDs(obj *ole.IDispatch) ([]string, bool) {
+	methods := valueOf(obj, "Methods_")
+	if methods == nil {
+		return nil, false
+	}
+	defer methods.Clear()
+	if methods.ToIDispatch() == nil {
+		return nil, false
+	}
+	method, err := oleutil.CallMethod(methods.ToIDispatch(), "Item", "GetKeyProtectors")
+	if err != nil {
+		return nil, false
+	}
+	defer method.Clear()
+	schema := valueOf(method.ToIDispatch(), "InParameters")
+	if schema == nil {
+		return nil, false
+	}
+	defer schema.Clear()
+	if schema.ToIDispatch() == nil {
+		return nil, false
+	}
+	input, err := oleutil.CallMethod(schema.ToIDispatch(), "SpawnInstance_")
+	if err != nil {
+		return nil, false
+	}
+	defer input.Clear()
+	if input.ToIDispatch() == nil {
+		return nil, false
+	}
+	result, err := oleutil.PutProperty(input.ToIDispatch(), "KeyProtectorType", int32(3))
+	if err != nil {
+		return nil, false
+	}
+	if result != nil {
+		result.Clear()
+	}
+	response, err := oleutil.CallMethod(obj, "ExecMethod_", "GetKeyProtectors", input.ToIDispatch())
+	if err != nil {
+		return nil, false
+	}
+	defer response.Clear()
+	code := valueOf(response.ToIDispatch(), "ReturnValue")
+	if code == nil {
+		return nil, false
+	}
+	defer code.Clear()
+	if code.Val != 0 {
+		return nil, false
+	}
+	ids := valueOf(response.ToIDispatch(), "VolumeKeyProtectorID")
+	if ids == nil {
+		return nil, false
+	}
+	defer ids.Clear()
+	list := ids.ToArray()
+	if list == nil {
+		return nil, false
+	}
+	out := []string{}
+	for _, item := range list.ToValueArray() {
+		raw, ok := item.(string)
+		id := normalizedGUID(raw)
+		if !ok || id == "" {
+			return nil, false
+		}
+		out = append(out, id)
+	}
+	return out, true
+}
+
 // Only protector identifiers and encryption metadata go into inventory.
 func volumeInfo(obj *ole.IDispatch) map[string]interface{} {
 	if obj == nil {
 		return nil
 	}
-	drive := valueOf(obj, "DriveLetter")
-	if drive == nil {
-		return nil
-	}
-	defer drive.Clear()
-	letter, ok := drive.Value().(string)
-	if !ok || len(letter) != 2 {
-		return nil
+	letter := strings.ToUpper(volumeText(obj, "DriveLetter"))
+	if len(letter) != 2 || letter[0] < 'A' || letter[0] > 'Z' || letter[1] != ':' {
+		letter = ""
 	}
 	info := map[string]interface{}{"DriveLetter": strings.ToUpper(letter)}
+	if id := volumeGUID(volumeText(obj, "PersistentVolumeID"), volumeText(obj, "DeviceID")); id != "" {
+		info["VolumeID"] = id
+	}
+	if ids, known := recoveryIDs(obj); known {
+		info["RecoveryProtectors"] = ids
+	}
 	for _, p := range []string{"ConversionStatus", "ProtectionStatus", "EncryptionMethod"} {
 		if value := volumeProperty(obj, "Get"+p, p); value != nil {
 			info[p] = uint32(value.Val)
@@ -95,7 +179,7 @@ func volumeInventory() (vols []map[string]interface{}, ok bool) {
 		return nil, false
 	}
 	defer conn.Clear()
-	rows, err := oleutil.CallMethod(conn.ToIDispatch(), "ExecQuery", "SELECT * FROM Win32_EncryptableVolume WHERE DriveLetter IS NOT NULL")
+	rows, err := oleutil.CallMethod(conn.ToIDispatch(), "ExecQuery", "SELECT * FROM Win32_EncryptableVolume")
 	if err != nil {
 		return nil, false
 	}
