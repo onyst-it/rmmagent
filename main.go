@@ -27,7 +27,7 @@ import (
 )
 
 var (
-	version = "2.12.0.14"
+	version = "2.12.0.15"
 	log     = logrus.New()
 	logFile *os.File
 )
@@ -59,6 +59,14 @@ func main() {
 	insecure := flag.Bool("insecure", false, "Insecure for testing only")
 	natsport := flag.String("natsport", "", "nats standard port")
 	flag.Parse()
+
+	if *mode == "asset-write" {
+		if err := agent.RunAssetWrite(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *mode == "update-recovery" {
 		if err := agent.RunUpdateRecovery(); err != nil {

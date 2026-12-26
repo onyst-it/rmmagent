@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -36,6 +37,19 @@ func TestEscrowOriginBinding(t *testing.T) {
 	}
 	if validRecord(pub, "other", volume, id, item) || validRecord(pub, "pilot", id, volume, item) {
 		t.Fatal("cross-scope replay")
+	}
+	row := map[string]string{"volume": volume, "id": id, "sealed": sealed, "signature": item.Signature}
+	raw, _ := json.Marshal([]map[string]string{row})
+	if _, err := checkedScriptRecords(pub, "pilot", raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checkedScriptRecords(pub, "other", raw); err == nil {
+		t.Fatal("foreign record")
+	}
+	row["extra"] = "not accepted"
+	raw, _ = json.Marshal([]map[string]string{row})
+	if _, err := checkedScriptRecords(pub, "pilot", raw); err == nil {
+		t.Fatal("unexpected data was accepted")
 	}
 	item.Sealed = "not a sealed record"
 	if validRecord(pub, "pilot", volume, id, item) {

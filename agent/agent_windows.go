@@ -219,6 +219,10 @@ func (a *Agent) RunScript(code string, shell string, args []string, timeout int,
 	var timedOut = false
 	var token *wintoken.Token
 	var envBlock *uint16
+	// Task runners may start before SCM picks up machine environment changes.
+	if path, err := modulePath(); err == nil && sameContent(path, moduleBytes) {
+		envVars = append(envVars, moduleVariable+"="+path)
+	}
 	usingEnvVars := len(envVars) > 0
 	cmd := exec.Command(exe, cmdArgs...)
 	if runasuser {
@@ -681,6 +685,7 @@ func (a *Agent) SendSoftware() {
 }
 
 func (a *Agent) UninstallCleanup() {
+	removePowerShellModule()
 	a.removeUpdateRecovery()
 	registry.DeleteKey(registry.LOCAL_MACHINE, `SOFTWARE\TacticalRMM`)
 	a.PatchMgmnt(false)
@@ -1202,6 +1207,9 @@ func (a *Agent) getMeshNodeID() (string, error) {
 }
 
 func (a *Agent) Start(_ service.Service) error {
+	if err := installPowerShellModule(); err != nil {
+		a.Logger.Warnf("PowerShell field module unavailable: %v", err)
+	}
 	go a.RunRPC()
 	return nil
 }

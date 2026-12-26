@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -54,6 +55,45 @@ func validRecord(key ed25519.PublicKey, agentID, volume, id string, record signe
 	return ed25519.Verify(key, []byte(payload), signature)
 }
 
+func escrowSource() (registry.Key, ed25519.PublicKey, error) {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\ONYST\BitLockerEscrow`, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return 0, nil, err
+	}
+	enabled, _, enabledErr := key.GetIntegerValue("Enabled")
+	signer, _, signerErr := key.GetStringValue("Signer")
+	pub, decodeErr := base64.StdEncoding.DecodeString(signer)
+	if enabledErr != nil || enabled != 1 || signerErr != nil || decodeErr != nil || len(pub) != ed25519.PublicKeySize {
+		key.Close()
+		return 0, nil, errors.New("escrow source disabled or invalid")
+	}
+	return key, pub, nil
+}
+
+func approvedScriptRecords(id string, raw json.RawMessage) (json.RawMessage, error) {
+	key, pub, err := escrowSource()
+	if err != nil {
+		return nil, err
+	}
+	defer key.Close()
+	return checkedScriptRecords(pub, id, raw)
+}
+
+// Validate every record locally before submitting any of the batch. Re-encode
+// the verified fields so the server receives only the bytes checked here.
+func checkedScriptRecords(pub ed25519.PublicKey, id string, raw json.RawMessage) (json.RawMessage, error) {
+	var records []map[string]string
+	if json.Unmarshal(raw, &records) != nil || len(records) == 0 || len(records) > 64 {
+		return nil, errors.New("invalid escrow batch")
+	}
+	for _, row := range records {
+		if len(row) != 4 || !validRecord(pub, id, row["volume"], row["id"], signedRecord{Sealed: row["sealed"], Signature: row["signature"]}) {
+			return nil, errors.New("invalid escrow record")
+		}
+	}
+	return json.Marshal(records)
+}
+
 // This adapter accepts only encrypted, signed artifacts from an independently
 // authorized escrow source. No raw passwords, arbitrary paths or commands.
 func attachEscrow(report map[string]interface{}, agentID string) {
@@ -61,23 +101,11 @@ func attachEscrow(report map[string]interface{}, agentID string) {
 	if !ok {
 		return
 	}
-	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\ONYST\BitLockerEscrow`, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	key, pub, err := escrowSource()
 	if err != nil {
 		return
 	}
 	defer key.Close()
-	enabled, _, err := key.GetIntegerValue("Enabled")
-	if err != nil || enabled != 1 {
-		return
-	}
-	signer, _, err := key.GetStringValue("Signer")
-	if err != nil {
-		return
-	}
-	pub, err := base64.StdEncoding.DecodeString(signer)
-	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return
-	}
 	items := make([]map[string]string, 0)
 	for _, v := range volumes {
 		volume, _ := v["VolumeID"].(string)

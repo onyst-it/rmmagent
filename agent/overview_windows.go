@@ -63,10 +63,15 @@ func tpmReady() (bool, bool) {
 	return b, ok
 }
 
+func windowsReport(agentID string) map[string]interface{} {
+	report := windowsOverview()
+	attachEscrow(report, agentID)
+	return report
+}
+
 func (a *Agent) runWindowsOverview() {
 	for {
-		report := windowsOverview()
-		attachEscrow(report, a.AgentID)
+		report := windowsReport(a.AgentID)
 		res, err := a.rClient.R().SetBody(report).Post("/api/v3/windows-overview/")
 		if err == nil && res.IsSuccess() {
 			time.Sleep(time.Hour)
