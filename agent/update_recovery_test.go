@@ -95,6 +95,7 @@ func TestUpdateRejectsCorruptCandidateWithoutStoppingAgent(t *testing.T) {
 
 func TestUpdateRollsBackAndRestartsPriorAgent(t *testing.T) {
 	for _, scenario := range []string{"start error", "readiness timeout", "interrupted transaction"} {
+		scenario := scenario // Each parallel subtest needs its own case on Go 1.20.
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			files, state, svc := testUpdateFiles(t)
