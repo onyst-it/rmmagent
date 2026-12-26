@@ -3,18 +3,37 @@ name: Run tests
 on:
   push:
     branches:
-      - "*"
+      - "**"
   pull_request:
     branches:
-      - "*"
+      - "**"
+
+permissions:
+  contents: read
 
 jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.11'
+      - name: Run native Windows tests in isolated fixtures
+        run: go test -v ./agent -run '^Test(PowerShellManagedModule|PowerShellFieldInterface|WindowsUPSStatus|WindowsComputerWithoutSystemBattery|VolumeIdentifiers|EscrowOriginBinding|GuardRejectsWindowsSessions|ReceiptSurvivesDroppedReplies)$'
+
   build:
+    timeout-minutes: 25
     runs-on: ubuntu-latest
     name: Run tests
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -22,6 +41,11 @@ jobs:
 
       - name: Verify version metadata and agent update recovery
         run: go test . ./agent -run '^Test(ReleaseVersionMetadata|CompareStableAgentVersions|Update.*|RecoverableUpdate.*|AssetWrite.*)$'
+
+      - name: Select the release toolchain after compatibility tests
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.11'
 
       - name: Ensure linux agent compiles
         run: |
