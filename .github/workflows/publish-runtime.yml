@@ -2,7 +2,7 @@ name: Publish verified agent runtimes
 on:
   push:
     branches: [master]
-    paths: [releases/approved.json]
+    paths: [releases/approved.json, releases/publish.py]
 permissions:
   contents: write
 concurrency: onyst-agent-releases

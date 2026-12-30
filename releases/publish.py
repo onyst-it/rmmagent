@@ -29,7 +29,14 @@ def publish(version, record):
     if subprocess.run(["git", "show-ref", "-q", "--verify", "refs/tags/" + tag]).returncode == 0:
         if subprocess.check_output(["git", "rev-list", "-n", "1", tag], text=True).strip() != commit:
             raise ValueError("Existing tag points to different source")
-        if not json.loads(gh("release", "view", tag, "--json", "isDraft"))["isDraft"]:
+        # A historical build can have a verified tag but no release. A missing
+        # release is distinct from an API error or an interrupted draft.
+        existing = {r["tagName"]: r for r in json.loads(
+            gh("release", "list", "--limit", "1000", "--json", "tagName,isDraft,isPrerelease")
+        )}
+        if tag in existing:
+            if existing[tag]["isDraft"] or existing[tag]["isPrerelease"]:
+                raise ValueError("Review incomplete release before publication")
             return
     with tempfile.TemporaryDirectory() as tmp:
         files = []
