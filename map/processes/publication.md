@@ -3,7 +3,7 @@ type: process
 universe: live
 status: verified
 verified_on: 2026-12-29
-revision: 18c8d34a43b0cd55a833ea061ef849d283a8bb27
+revision: 66482c32403cb9a97a8783d649e133d36ff802a4
 consumes: [../objects/updates/catalog.md]
 produces: [../objects/updates/catalog.md]
 ---
@@ -12,11 +12,11 @@ produces: [../objects/updates/catalog.md]
 
 ## Input → Movement → Output
 
-An approved catalog change → The release workflow compares supplied artifacts with approved source and digests → A versioned runtime release for eligible records.
+A successful master build with a fresh version or an explicit catalog change → The release workflow compares supplied artifacts with approved source and digests → A versioned runtime release for eligible records.
 
 ## Why this shape
 
-Release approval is distinct from the CI build matrix.
+Merging a new version to master grants production approval. The site verifies the successful CI run before signing.
 
 ## Steps
 
@@ -26,14 +26,18 @@ Release approval is distinct from the CI build matrix.
 4. Check tag identity, resume missing releases and skip completed publications. [releases/publish.py:29](../../releases/publish.py#L29)
 5. Require a matching artifact digest before publication. [releases/publish.py:53](../../releases/publish.py#L53)
 
+6. Bind site signing to the successful push. [ops/signing/prepare.py:74](../../ops/signing/prepare.py#L74)
+7. Verify the site signature before publishing. [releases/automatic.py:39](../../releases/automatic.py#L39)
+8. Follow the completion trigger. [.github/workflows/automatic.yml:3](../../.github/workflows/automatic.yml#L3)
+
 ## If you change this
 
 - **Hits** Catalog metadata, release tag identity and asset selection.
-- **Does not hit** The workflow does not automatically sign new binaries or enroll devices.
+- **Does not hit** The existing enrollment and rollback rules are unchanged.
 
 ## Surfaces
 
-Release reviewers and GitHub Actions. Inspect the workflow without publishing.
+The master CI build, site signer, GitHub release and catalog verifier. Inspect the workflow without publishing.
 
 ## See
 
