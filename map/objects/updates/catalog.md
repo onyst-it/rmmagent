@@ -3,8 +3,8 @@ type: object
 cluster: updates
 universe: live
 status: verified
-verified_on: 2026-12-29
-revision: 66482c32403cb9a97a8783d649e133d36ff802a4
+verified_on: 2026-12-30
+revision: ff458672ec408c0416190cce88241bd4189a9804
 entity: releases/approved.json
 ---
 
@@ -18,7 +18,7 @@ A version in source alone cannot identify the signed runtime bytes.
 
 ## Shape
 
-The Go catalog embeds the approval data. The publication workflow listens for catalog changes and checks the listed digests.
+The Go catalog embeds the approval data. The master completion workflow records the new hashes after it verifies the release. The next runtime embeds these approved rollback targets. An explicit ledger change can also trigger the repair workflow.
 
 ## Connected to
 
@@ -27,7 +27,7 @@ The publisher reads approved metadata and rollback validation reads the embedded
 ## If you change this
 
 - **Hits** Runtime publication, version coverage and downgrade eligibility.
-- **Does not hit** Editing the source version alone does not authorize publication.
+- **Does not hit** An entry alone does not prove a successful client check-in.
 
 ## Surfaces
 

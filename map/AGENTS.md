@@ -1,6 +1,6 @@
 # Tactical RMM endpoint agent system map
 
-An agent ID identifies an endpoint. A Mesh node ID identifies its remote-control peer. A source revision, an approved runtime and a successful endpoint update represent separate decisions.
+An agent ID identifies an endpoint. A Mesh node ID identifies its remote-control peer. Merging to master approves release automation. Trace the [publication](processes/publication.md), verified hashes and actual endpoint check-in separately.
 
 | Question | Open |
 | --- | --- |

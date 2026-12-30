@@ -76,7 +76,13 @@ def validate(run, head):
         re.fullmatch("[0-9a-f]{40}", head)
         and run["head_sha"] == head
         and run["head_branch"] == "master"
-        and run["event"] == "push"
+        and (
+            run["event"] == "push"
+            or (
+                run["event"] == "repository_dispatch"
+                and run["actor"]["login"] == "github-actions[bot]"
+            )
+        )
         and run["path"] == ".github/workflows/ci.yml"
         and run["status"] == "completed"
         and run["conclusion"] == "success"
@@ -209,9 +215,18 @@ def main():
     if Path("/etc/onyst/hold-trmm-agents").exists():
         print("Agent signing paused")
         return
-    run = fetch("/actions/workflows/ci.yml/runs?branch=master&event=push&per_page=1")[
+    runs = fetch("/actions/workflows/ci.yml/runs?branch=master&per_page=15")[
         "workflow_runs"
-    ][0]
+    ]
+    run = next(
+        r
+        for r in runs
+        if r["event"] == "push"
+        or (
+            r["event"] == "repository_dispatch"
+            and r["actor"]["login"] == "github-actions[bot]"
+        )
+    )
     if run["status"] != "completed":
         print("Waiting for master CI")
         return

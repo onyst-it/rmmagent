@@ -19,7 +19,7 @@
 | Change the module contract | [Agent field module](../objects/endpoint/module.md) → [Request a Windows report refresh](../processes/refresh.md) | [asset_write_windows_test.go](../../agent/asset_write_windows_test.go) |
 | Change session deferral | [Session guard](../objects/endpoint/guard.md) | [rotation_windows_test.go](../../agent/rotation_windows_test.go) |
 | Change policy reporting | [CortenDesk policy loop](../objects/endpoint/policy.md) | Exercise an unassigned policy and retry with mocks |
-| Review a runtime version | [Approved runtime catalog](../objects/updates/catalog.md) → [Validate a runtime publication](../processes/publication.md) | [version_test.go](../../version_test.go) |
+| Change a runtime or review the automatic fourth component | [Approved runtime catalog](../objects/updates/catalog.md) → [Validate a runtime publication](../processes/publication.md) | [version_test.go](../../version_test.go) and [offline signing tests](../../releases/test_automatic.py) |
 | Change rollback eligibility | [Approved runtime catalog](../objects/updates/catalog.md) → [Verify a runtime trial](../processes/trial.md) | [update_github_test.go](../../agent/update_github_test.go) |
 | Change startup readiness or restoration | [Recoverable update](../objects/updates/recovery.md) → [Verify a runtime trial](../processes/trial.md) | [update_recovery_test.go](../../agent/update_recovery_test.go) |
 

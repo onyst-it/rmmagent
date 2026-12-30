@@ -1,6 +1,6 @@
 # Master release channel
 
-A master push authorizes deployment. Increment all four-part version resources together for a changed runtime. Never reuse a signed version. Documentation, CI changes and previously recorded versions do not cause a reinstall.
+A master push authorizes deployment. For a changed runtime, either advance the four-part version resources together or leave the last published version unchanged. In the latter case the completion job commits the next fourth component, then explicitly requests fresh CI for the new master commit. Only the GitHub Actions bot may trigger this follow-up. Never reuse a signed version. Documentation, CI changes and unchanged runtime inputs do not cause a reinstall.
 
 1. The push workflow tests the version, recovery and signing boundaries, compiles the supported platforms, and uploads only two unsigned x64 inputs plus the commit and version. The artifact expires after seven days.
 2. A separately installed, root-owned signing service polls the latest master push. It requires an exact repository, successful workflow, matching head, unexpired artifact and SHA-256, as well as Linux ELF and Windows PE validation. The site supplies its own pinned, isolated signer. It runs no code from the inputs. Only new versions enter the versioned download directory. A hold file pauses new signatures.
