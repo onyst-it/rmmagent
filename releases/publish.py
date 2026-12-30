@@ -26,7 +26,7 @@ def publish(version, record):
     source = subprocess.check_output(["git", "show", commit + ":main.go"], text=True)
     if not re.search(r'^\s*version\s*=\s*"' + re.escape(version) + '"', source, re.M):
         raise ValueError("Source version mismatch")
-    if subprocess.run(["git", "show-ref", "-q", "--verify", "refs/tags/" + tag]).returncode == 0:
+    if (has_tag := subprocess.run(["git", "show-ref", "-q", "--verify", "refs/tags/" + tag]).returncode == 0):
         if subprocess.check_output(["git", "rev-list", "-n", "1", tag], text=True).strip() != commit:
             raise ValueError("Existing tag points to different source")
         # A historical build can have a verified tag but no release. A missing
@@ -58,7 +58,7 @@ def publish(version, record):
             raise ValueError("Empty release")
         sums = Path(tmp) / "SHA256SUMS"
         sums.write_text("".join(hashes))
-        gh("release", "create", tag, "--target", commit, "--title", "ONYST Agent " + version,
+        gh("release", "create", tag, *(["--verify-tag"] if has_tag else ["--target", commit]), "--title", "ONYST Agent " + version,
            "--notes", "Signed ONYST agent runtimes for managed updates. No enrollment credentials or bootstrap installers.",
            *files, str(sums))
 
