@@ -1,0 +1,35 @@
+name: Reconcile signed master runtimes
+on:
+  workflow_run:
+    workflows: ["Run tests"]
+    branches: [master]
+    types: [completed]
+permissions: {}
+concurrency: onyst-agent-releases
+jobs:
+  reconcile:
+    if: >-
+      github.repository == 'onyst-it/rmmagent' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Verify signing receipt, publish, then commit the release ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 releases/automatic.py
