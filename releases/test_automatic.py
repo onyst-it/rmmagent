@@ -13,6 +13,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(root / "ops/signing"), str(root / "releases")]
 import automatic
+import advance
 import prepare
 
 
@@ -35,6 +36,14 @@ class TestRelease(unittest.TestCase):
             conclusion="success",
         )
         prepare.validate(run, self.sha)
+        followup = {
+            **run,
+            "event": "repository_dispatch",
+            "actor": {"login": "github-actions[bot]"},
+        }
+        prepare.validate(followup, self.sha)
+        with self.assertRaises(ValueError):
+            prepare.validate({**followup, "actor": {"login": "untrusted"}}, self.sha)
         for key, val in (
             ("event", "pull_request"),
             ("head_branch", "other"),
@@ -44,6 +53,48 @@ class TestRelease(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 prepare.validate({**run, key: val}, self.sha)
+
+    def test_revision_selection(self):
+        for name in (
+            "map/check.md",
+            "agent/x_test.go",
+            "releases/approved.json",
+            "ops/signing/prepare.py",
+        ):
+            self.assertFalse(advance.runtime(name))
+        for name in (
+            "agent/x.go",
+            "go.mod",
+            "agent/powershell/test.psm1",
+            "agent/winpty_bins/x/agent.exe",
+        ):
+            self.assertTrue(advance.runtime(name))
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)
+            (path / "build").mkdir()
+            for name in (
+                "main.go",
+                "build/rmm.exe.manifest",
+                "build/setup.iss",
+                "versioninfo.json",
+            ):
+                shutil.copyfile(root / name, path / name)
+            import json
+
+            version = json.loads((path / "versioninfo.json").read_text())[
+                "StringFileInfo"
+            ]["FileVersion"]
+            new = advance.advance(version, path)
+            self.assertEqual(int(new.split(".")[-1]), int(version.split(".")[-1]) + 1)
+            for name in (
+                "main.go",
+                "build/rmm.exe.manifest",
+                "build/setup.iss",
+                "versioninfo.json",
+            ):
+                self.assertIn(new.encode(), (path / name).read_bytes())
+            with self.assertRaises(ValueError):
+                advance.advance(version, path)
 
     def test_layout(self):
         win = bytearray(

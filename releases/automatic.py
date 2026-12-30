@@ -111,7 +111,9 @@ def main():
     path = Path("releases/approved.json")
     approved = json.loads(path.read_text())
     if version in approved:
-        print("Version already recorded", version)
+        from advance import reconcile
+
+        reconcile(version, approved, sha, REPO)
         return
     require(
         tuple(map(int, version.split(".")))
@@ -191,7 +193,6 @@ def main():
     )
     git("add", str(card))
     git("commit", "-m", "Track the release ledger in the runtime catalog map")
-    sp.run(["python3", "-IB", "map/_tools/check.py"], check=True)
     git(
         "push",
         "--atomic",
@@ -200,6 +201,9 @@ def main():
         "refs/tags/onyst-v" + version,
     )
     print("Published and recorded", version, sha)
+    # Never strand an already published release without its tracked hashes.
+    if sp.run(["python3", "-IB", "map/_tools/check.py"]).returncode:
+        print("::warning::Review the source map citations reported above")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ jobs:
     if: >-
       github.repository == 'onyst-it/rmmagent' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.event == 'push' || (github.event.workflow_run.event == 'repository_dispatch' && github.event.workflow_run.actor.login == 'github-actions[bot]')) &&
       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_sha == github.sha

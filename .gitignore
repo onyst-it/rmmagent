@@ -16,3 +16,4 @@ tacticalagent-v*
 !releases/automatic.py
 !releases/test_automatic.py
 !ops/signing/prepare.py
+!releases/advance.py
