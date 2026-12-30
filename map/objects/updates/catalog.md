@@ -1,0 +1,42 @@
+---
+type: object
+cluster: updates
+universe: live
+status: verified
+verified_on: 2026-12-29
+revision: 6929fbcf382069ebe62eeb2df159eeea6cb76a46
+entity: releases/approved.json
+---
+
+# Approved runtime catalog
+
+`approved.json` binds a version to a source commit and per-platform file digests.
+
+## Why this shape
+
+A version in source alone cannot identify the signed runtime bytes.
+
+## Shape
+
+The Go catalog embeds the approval data. The publication workflow listens for catalog changes and checks the listed digests.
+
+## Connected to
+
+The publisher reads approved metadata and rollback validation reads the embedded pins.
+
+## If you change this
+
+- **Hits** Runtime publication, version coverage and downgrade eligibility.
+- **Does not hit** Editing the source version alone does not authorize publication.
+
+## Surfaces
+
+Reviewers own approvals. The release workflow and Go runtime consume them.
+
+## See
+
+- [releases/approved.json:1](../../../releases/approved.json#L1)
+- [releases/catalog.go:9](../../../releases/catalog.go#L9)
+- [releases/catalog.go:12](../../../releases/catalog.go#L12)
+- [.github/workflows/publish-runtime.yml:5](../../../.github/workflows/publish-runtime.yml#L5)
+- [releases/publish.py:46](../../../releases/publish.py#L46)
