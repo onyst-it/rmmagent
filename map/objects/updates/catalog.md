@@ -4,7 +4,7 @@ cluster: updates
 universe: live
 status: verified
 verified_on: 2026-12-29
-revision: bfcb1d8861b25c6193aab3c57671e8420f820ea1
+revision: d23aa5a0e107ca4153e5352e3072a66260551d1c
 entity: releases/approved.json
 ---
 
@@ -39,4 +39,4 @@ Reviewers own approvals. The release workflow and Go runtime consume them.
 - [releases/catalog.go:9](../../../releases/catalog.go#L9)
 - [releases/catalog.go:12](../../../releases/catalog.go#L12)
 - [.github/workflows/publish-runtime.yml:5](../../../.github/workflows/publish-runtime.yml#L5)
-- [releases/publish.py:46](../../../releases/publish.py#L46)
+- [releases/publish.py:53](../../../releases/publish.py#L53)
