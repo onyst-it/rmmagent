@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify successful agent master builds and sign new x64 runtimes
+After=docker.service network-online.target
+RequiresMountsFor=/opt /etc/onyst
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/onyst-trmm-release/prepare.py
+UMask=0077
+TimeoutStartSec=6min
+Nice=15
+MemoryMax=384M

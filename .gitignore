@@ -13,3 +13,6 @@ tacticalagent-v*
 
 # Allow WinPTY agent binary (runtime dependency)
 !agent/winpty_bins/**/winpty-agent.exe
+!releases/automatic.py
+!releases/test_automatic.py
+!ops/signing/prepare.py

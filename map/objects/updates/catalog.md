@@ -4,7 +4,7 @@ cluster: updates
 universe: live
 status: verified
 verified_on: 2026-12-29
-revision: 18c8d34a43b0cd55a833ea061ef849d283a8bb27
+revision: 66482c32403cb9a97a8783d649e133d36ff802a4
 entity: releases/approved.json
 ---
 
@@ -31,7 +31,7 @@ The publisher reads approved metadata and rollback validation reads the embedded
 
 ## Surfaces
 
-Reviewers own approvals. The release workflow and Go runtime consume them.
+The master build authorizes signing. The completion workflow records verified hashes. Both the release publisher and the next agent use the ledger.
 
 ## See
 
