@@ -2,8 +2,8 @@
 type: process
 universe: live
 status: verified
-verified_on: 2026-12-29
-revision: 66482c32403cb9a97a8783d649e133d36ff802a4
+verified_on: 2026-12-30
+revision: ff458672ec408c0416190cce88241bd4189a9804
 consumes: [../objects/updates/catalog.md]
 produces: [../objects/updates/catalog.md]
 ---
@@ -12,23 +12,23 @@ produces: [../objects/updates/catalog.md]
 
 ## Input → Movement → Output
 
-A successful master build with a fresh version or an explicit catalog change → The release workflow compares supplied artifacts with approved source and digests → A versioned runtime release for eligible records.
+A successful master build with changed runtime inputs or an explicit catalog change → The release workflow compares supplied artifacts with approved source and digests → A versioned runtime release for eligible records.
 
 ## Why this shape
 
-Merging a new version to master grants production approval. The site verifies the successful CI run before signing.
+A master push grants release approval. When runtime inputs change without a version bump, the bot increments the fourth component and requests a fresh build at the new SHA. Documentation and ledger changes alone keep the current version. The site checks the completed build before signing.
 
 ## Steps
 
-1. Review the approval catalog and publisher on master. [.github/workflows/publish-runtime.yml:5](../../.github/workflows/publish-runtime.yml#L5)
-2. Invoke the publication workflow entry point. [.github/workflows/publish-runtime.yml:22](../../.github/workflows/publish-runtime.yml#L22)
-3. Validate the version and source reference. [releases/publish.py:23](../../releases/publish.py#L23)
-4. Check tag identity, resume missing releases and skip completed publications. [releases/publish.py:29](../../releases/publish.py#L29)
-5. Require a matching artifact digest before publication. [releases/publish.py:53](../../releases/publish.py#L53)
-
-6. Bind site signing to the successful push. [ops/signing/prepare.py:74](../../ops/signing/prepare.py#L74)
-7. Verify the site signature before publishing. [releases/automatic.py:39](../../releases/automatic.py#L39)
-8. Follow the completion trigger. [.github/workflows/automatic.yml:3](../../.github/workflows/automatic.yml#L3)
+1. Test and build the master revision. [.github/workflows/ci.yml:77](../../.github/workflows/ci.yml#L77)
+2. Start the completion job for a successful matching build. [.github/workflows/automatic.yml:3](../../.github/workflows/automatic.yml#L3)
+3. Compare runtime inputs with the approved commit. [releases/advance.py:53](../../releases/advance.py#L53)
+4. If the revision must advance, push normally and request fresh CI for the exact head. [releases/advance.py:88](../../releases/advance.py#L88)
+5. Verify the build identity before site signing. [ops/signing/prepare.py:74](../../ops/signing/prepare.py#L74)
+6. Authenticate the site receipt and check the release binding. [releases/automatic.py:39](../../releases/automatic.py#L39)
+7. Verify the bytes of both runtime files before publication. [releases/publish.py:53](../../releases/publish.py#L53)
+8. Push the checked ledger and source tag together without forcing. [releases/automatic.py:197](../../releases/automatic.py#L197)
+9. For an explicit ledger repair, review the separate publication workflow. [.github/workflows/publish-runtime.yml:5](../../.github/workflows/publish-runtime.yml#L5)
 
 ## If you change this
 
@@ -43,4 +43,4 @@ The master CI build, site signer, GitHub release and catalog verifier. Inspect t
 
 [Approved runtime catalog](../objects/updates/catalog.md)
 
-Start at [.github/workflows/publish-runtime.yml:5](../../.github/workflows/publish-runtime.yml#L5).
+Start at [.github/workflows/automatic.yml:3](../../.github/workflows/automatic.yml#L3).
