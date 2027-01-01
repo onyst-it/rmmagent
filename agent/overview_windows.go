@@ -72,8 +72,7 @@ func windowsReport(agentID string) map[string]interface{} {
 func (a *Agent) runWindowsOverview() {
 	for {
 		report := windowsReport(a.AgentID)
-		res, err := a.rClient.R().SetBody(report).Post("/api/v3/windows-overview/")
-		if err == nil && res.IsSuccess() {
+		if a.postOverview(report) {
 			time.Sleep(time.Hour)
 		} else {
 			time.Sleep(5 * time.Minute)
@@ -83,7 +82,8 @@ func (a *Agent) runWindowsOverview() {
 
 func windowsOverview() map[string]interface{} {
 	out := map[string]interface{}{"collected": time.Now().UTC().Format(time.RFC3339)}
-	// Report explicit local opt-ins only. Never read a journal or key here.
+	// Local settings remain authoritative. Only the background service
+	// negotiates automatic management, never the inventory refresh command.
 	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\ONYST\CredentialRotation`, registry.QUERY_VALUE); err == nil {
 		for _, kind := range []string{"admin", "rustdesk"} {
 			value, _, err := k.GetIntegerValue(kind + "Enabled")

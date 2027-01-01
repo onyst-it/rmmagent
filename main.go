@@ -27,7 +27,7 @@ import (
 )
 
 var (
-	version = "2.12.0.15"
+	version = "2.12.0.16"
 	log     = logrus.New()
 	logFile *os.File
 )

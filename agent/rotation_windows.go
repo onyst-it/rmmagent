@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -26,6 +27,7 @@ var updateManagedUser = windows.NewLazySystemDLL("netapi32.dll").NewProc("NetUse
 // plaintext password from an incoming rotation message.
 type rotationRecord struct {
 	Kind, ID, Parent, Password, Envelope, Phase, Target string
+	Binding, SID                                        string
 }
 
 func secureBlob(source []byte, protect bool) ([]byte, error) {
@@ -80,7 +82,7 @@ func sealAdmin(publicKey string, id string, password string) (string, error) {
 	return base64.StdEncoding.EncodeToString(blob), nil
 }
 
-func setExistingManagedPassword(password string) bool {
+func setExistingManagedPassword(password, sid string) bool {
 	product, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\ProductOptions`, registry.QUERY_VALUE)
 	if err != nil {
 		return false
@@ -99,8 +101,29 @@ func setExistingManagedPassword(password string) bool {
 	if !rotationIdle() {
 		return false
 	}
+	if sid != "" {
+		if actual, state := managedIdentity(); state != "request" || actual != sid || !noManagedSessions() {
+			return false
+		}
+	}
 	result, _, _ := updateManagedUser.Call(0, uintptr(unsafe.Pointer(user)), 1003, uintptr(unsafe.Pointer(&info)), 0)
 	return result == 0
+}
+
+func readRotation(key registry.Key, kind, target string) (rotationRecord, error) {
+	var rec rotationRecord
+	blob, _, err := key.GetBinaryValue(kind + "Journal")
+	if err == registry.ErrNotExist {
+		return rec, nil
+	}
+	if err != nil {
+		return rec, err
+	}
+	raw, err := secureBlob(blob, false)
+	if err != nil || json.Unmarshal(raw, &rec) != nil || !rotationID.MatchString(rec.ID) || rec.Kind != kind || rec.Target != target {
+		return rotationRecord{}, errors.New("invalid rotation receipt")
+	}
+	return rec, nil
 }
 
 func rotationRPC(data map[string]string) map[string]string {
@@ -110,37 +133,41 @@ func rotationRPC(data map[string]string) map[string]string {
 		return fail
 	}
 	defer rotationMu.Unlock()
-	// Provisioning is local and explicit. No remote switch to enable management.
-	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\ONYST\CredentialRotation`, registry.QUERY_VALUE|registry.SET_VALUE)
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, rotationKey, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		return fail
 	}
 	defer key.Close()
-	enabled, _, err := key.GetIntegerValue(kind + "Enabled")
-	if err != nil || enabled != 1 {
-		return fail
-	}
 	target := data["expected_id"]
-	if kind == "admin" {
-		target, _, err = key.GetStringValue("AdminRecipientSPKI")
-		if err != nil || target == "" {
+	var binding, sid string
+	if kind == "admin" && data["admin_binding"] != "" {
+		binding = data["admin_binding"]
+		sid, _ = managedIdentity()
+		if adminMode(key) != "request" || !currentAdmin.accepts(binding, sid, time.Now()) {
 			return fail
 		}
-	} else if !rustDeskID.MatchString(target) || data["allow_cli_password_rotation"] != "true" {
-		return fail
+		target = currentAdmin.recipient
+	} else {
+		enabled, _, err := key.GetIntegerValue(kind + "Enabled")
+		if err != nil || enabled != 1 {
+			return fail
+		}
+		if kind == "admin" {
+			target, _, err = key.GetStringValue("AdminRecipientSPKI")
+			if err != nil || target == "" {
+				return fail
+			}
+		} else if !rustDeskID.MatchString(target) || data["allow_cli_password_rotation"] != "true" {
+			return fail
+		}
 	}
-	var rec rotationRecord
 	value := kind + "Journal"
-	blob, _, err := key.GetBinaryValue(value)
-	if err == nil {
-		raw, err := secureBlob(blob, false)
-		if err != nil || json.Unmarshal(raw, &rec) != nil || rec.Kind != kind || rec.Target != target {
-			return fail
-		}
-	} else if err != registry.ErrNotExist {
+	rec, err := readRotation(key, kind, target)
+	if err != nil || (rec.ID != "" && (rec.Binding != binding || rec.SID != sid)) {
 		return fail
 	}
 	save := func(r rotationRecord) bool {
+		r.Binding, r.SID = binding, sid
 		raw, err := json.Marshal(r)
 		if err != nil {
 			return false
@@ -154,7 +181,7 @@ func rotationRPC(data map[string]string) map[string]string {
 	}
 	apply := func(r rotationRecord) bool {
 		if kind == "admin" {
-			return setExistingManagedPassword(r.Password)
+			return setExistingManagedPassword(r.Password, sid)
 		}
 		data["password"] = r.Password
 		defer delete(data, "password")

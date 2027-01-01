@@ -1,5 +1,5 @@
 #define MyAppName "Tactical RMM Agent"
-#define MyAppVersion "2.12.0.15"
+#define MyAppVersion "2.12.0.16"
 #define MyAppPublisher "AmidaWare Inc"
 #define MyAppURL "https://tacticalrmm.com"
 #define MyAppExeName "tacticalrmm.exe"
