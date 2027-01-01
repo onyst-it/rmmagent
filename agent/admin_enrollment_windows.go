@@ -55,7 +55,7 @@ func (o adminOffer) grant(id, sid string, now time.Time) (adminGrant, bool) {
 }
 
 func (g adminGrant) accepts(binding, sid string, now time.Time) bool {
-	return binding != "" && binding == g.binding && sid != "" && sid == g.sid && now.Before(g.expires)
+	return binding != "" && binding == g.binding && sid != "" && (sid == g.sid || g.sid == "missing" || sid == "missing") && now.Before(g.expires)
 }
 
 func eligibleLocalAdmin(product string, members []adminMember, name string, flags, rid uint32) string {
@@ -139,7 +139,13 @@ func adminInventory() (string, string) {
 	} else if err != registry.ErrNotExist {
 		return "", "review"
 	}
-	return managedIdentity()
+	sid, state := managedIdentity()
+	if state == "missing" {
+		// The managed account is created by the first rotation. Keep a stable
+		// non-empty identity so the enrollment grant can bind to it.
+		return "missing", "request"
+	}
+	return sid, state
 }
 
 func (a *Agent) verifiedOverviewURL() string {
@@ -185,7 +191,10 @@ func (a *Agent) postOverview(report map[string]interface{}) bool {
 func activateAdmin(g adminGrant) bool {
 	rotationMu.Lock()
 	defer rotationMu.Unlock()
-	if currentAdmin.binding != "" && (g.binding != currentAdmin.binding || g.sid != currentAdmin.sid) {
+	if currentAdmin.binding != "" && g.binding != currentAdmin.binding {
+		return false
+	}
+	if currentAdmin.sid != "" && currentAdmin.sid != "missing" && g.sid != currentAdmin.sid && g.sid != "missing" {
 		return false
 	}
 	key, _, err := registry.CreateKey(registry.LOCAL_MACHINE, rotationKey, registry.QUERY_VALUE|registry.SET_VALUE)
@@ -197,7 +206,7 @@ func activateAdmin(g adminGrant) bool {
 		return false
 	}
 	saved, err := readRotation(key, "admin", g.recipient)
-	if err != nil || (saved.ID != "" && (saved.Binding != g.binding || saved.SID != g.sid)) {
+	if err != nil || (saved.ID != "" && (saved.Binding != g.binding || (saved.SID != g.sid && saved.SID != "missing" && g.sid != "missing"))) {
 		return false
 	}
 	currentAdmin = g

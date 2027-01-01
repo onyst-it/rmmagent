@@ -71,6 +71,13 @@ func TestAdminEnrollment(t *testing.T) {
 	if _, ok := o.grant("another", "sid", now); ok {
 		t.Fatal("wrong endpoint")
 	}
+	missing, ok := o.grant("fixture", "missing", now)
+	if !ok || !missing.accepts(missing.binding, "sid", now) || !missing.accepts(missing.binding, "missing", now) {
+		t.Fatal("missing account grant")
+	}
+	if !fixture.accepts(fixture.binding, "missing", now) {
+		t.Fatal("missing account transition")
+	}
 	other := o
 	other.Client++
 	change, _ := other.grant("fixture", "sid", now)

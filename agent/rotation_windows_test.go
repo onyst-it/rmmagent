@@ -86,4 +86,12 @@ func TestLocalEnvelopeAndJournal(t *testing.T) {
 	if err != nil || string(secret) != r.Password {
 		t.Fatal("invalid sealed record")
 	}
+	if len(r.Password) != adminPasswordLength {
+		t.Fatalf("expected %d-character admin candidate, got %d", adminPasswordLength, len(r.Password))
+	}
+	for _, c := range r.Password {
+		if !strings.ContainsRune(adminPasswordAlphabet, c) {
+			t.Fatalf("unexpected admin candidate character %q", c)
+		}
+	}
 }

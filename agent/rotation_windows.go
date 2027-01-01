@@ -21,7 +21,6 @@ import (
 var rotationMu sync.Mutex
 var rotationID = regexp.MustCompile("^[a-f0-9]{32}$")
 var flushRotation = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegFlushKey")
-var updateManagedUser = windows.NewLazySystemDLL("netapi32.dll").NewProc("NetUserSetInfo")
 
 // One journal per credential. Never accept a target username, executable or
 // plaintext password from an incoming rotation message.
@@ -83,31 +82,7 @@ func sealAdmin(publicKey string, id string, password string) (string, error) {
 }
 
 func setExistingManagedPassword(password, sid string) bool {
-	product, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\ProductOptions`, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer product.Close()
-	pt, _, err := product.GetStringValue("ProductType")
-	if err != nil || (pt != "WinNT" && pt != "ServerNT") {
-		return false
-	}
-	user, _ := windows.UTF16PtrFromString(managedLogin)
-	pwd, err := windows.UTF16PtrFromString(password)
-	if err != nil {
-		return false
-	}
-	info := struct{ Password *uint16 }{pwd}
-	if !rotationIdle() {
-		return false
-	}
-	if sid != "" {
-		if actual, state := managedIdentity(); state != "request" || actual != sid || !noManagedSessions() {
-			return false
-		}
-	}
-	result, _, _ := updateManagedUser.Call(0, uintptr(unsafe.Pointer(user)), 1003, uintptr(unsafe.Pointer(&info)), 0)
-	return result == 0
+	return rotateManagedAdmin(password, sid)
 }
 
 func readRotation(key registry.Key, kind, target string) (rotationRecord, error) {
@@ -142,7 +117,11 @@ func rotationRPC(data map[string]string) map[string]string {
 	var binding, sid string
 	if kind == "admin" && data["admin_binding"] != "" {
 		binding = data["admin_binding"]
-		sid, _ = managedIdentity()
+		var state string
+		sid, state = managedIdentity()
+		if state == "missing" {
+			sid = "missing"
+		}
 		if adminMode(key) != "request" || !currentAdmin.accepts(binding, sid, time.Now()) {
 			return fail
 		}
@@ -163,7 +142,7 @@ func rotationRPC(data map[string]string) map[string]string {
 	}
 	value := kind + "Journal"
 	rec, err := readRotation(key, kind, target)
-	if err != nil || (rec.ID != "" && (rec.Binding != binding || rec.SID != sid)) {
+	if err != nil || (rec.ID != "" && (rec.Binding != binding || (rec.SID != sid && rec.SID != "missing" && sid != "missing"))) {
 		return fail
 	}
 	save := func(r rotationRecord) bool {
@@ -198,7 +177,13 @@ func rotationStep(r rotationRecord, data map[string]string, target string, save 
 		if data["previous"] != r.ID || (r.ID != "" && r.Phase != "committed") {
 			return fail
 		}
-		pass, err := makeCandidate()
+		var pass string
+		var err error
+		if kind == "admin" {
+			pass, err = makeAdminCandidate()
+		} else {
+			pass, err = makeCandidate()
+		}
 		if err != nil {
 			return fail
 		}
