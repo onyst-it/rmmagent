@@ -16,6 +16,7 @@
 | Report a signed-in user | [Check-in messages](../objects/endpoint/heartbeat.md) → [Report endpoint information](../processes/report.md) | [logged_on_user_windows_test.go](../../agent/logged_on_user_windows_test.go) |
 | Change UPS or battery handling | [Battery and UPS report](../objects/endpoint/power.md) → [Report endpoint information](../processes/report.md) | [battery_windows_test.go](../../agent/battery_windows_test.go) |
 | Change Windows inventory | [Windows report](../objects/endpoint/overview.md) → [Request a Windows report refresh](../processes/refresh.md) | [asset_write_test.go](../../agent/asset_write_test.go) |
+| Plan BitLocker recovery writeback | [Windows report](../objects/endpoint/overview.md) → [Plan automatic BitLocker recovery writeback](../processes/bitlocker-recovery-writeback.md) | [Escrow fixtures](../../agent/escrow_windows_test.go) and the recovery drill in the proposal |
 | Change the module contract | [Agent field module](../objects/endpoint/module.md) → [Request a Windows report refresh](../processes/refresh.md) | [asset_write_windows_test.go](../../agent/asset_write_windows_test.go) |
 | Change session deferral | [Session guard](../objects/endpoint/guard.md) | [rotation_windows_test.go](../../agent/rotation_windows_test.go) |
 | Change policy reporting | [CortenDesk policy loop](../objects/endpoint/policy.md) | Exercise an unassigned policy and retry with mocks |
