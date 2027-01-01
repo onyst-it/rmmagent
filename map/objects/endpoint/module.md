@@ -3,8 +3,8 @@ type: object
 cluster: endpoint
 universe: live
 status: verified
-verified_on: 2026-12-29
-revision: 6929fbcf382069ebe62eeb2df159eeea6cb76a46
+verified_on: 2027-01-01
+revision: 1874e4692a9d980b3f6226144c7126058afacb40
 entity: agent/asset_write_windows.go
 ---
 

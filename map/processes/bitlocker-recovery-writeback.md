@@ -3,7 +3,7 @@ type: process
 universe: ghost
 status: verified
 verified_on: 2027-01-01
-revision: 3620860a0ed38cc002318f78948fde804caf6d4b
+revision: 3e0047e3df8e4601fa3a028401cff37b836af1a6
 consumes: [../objects/endpoint/registration.md, ../objects/endpoint/overview.md]
 produces: [../objects/endpoint/overview.md]
 ---

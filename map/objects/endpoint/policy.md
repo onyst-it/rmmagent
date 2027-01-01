@@ -4,7 +4,7 @@ cluster: endpoint
 universe: live
 status: verified
 verified_on: 2026-12-29
-revision: 6929fbcf382069ebe62eeb2df159eeea6cb76a46
+revision: 3e0047e3df8e4601fa3a028401cff37b836af1a6
 entity: agent/svc.go
 ---
 

@@ -4,7 +4,7 @@ cluster: endpoint
 universe: live
 status: verified
 verified_on: 2027-01-01
-revision: 6e9ca77f10476758b8355fc745a803439ef5df2c
+revision: 3e0047e3df8e4601fa3a028401cff37b836af1a6
 entity: agent/svc.go
 ---
 
@@ -43,5 +43,5 @@ Windows service and reporting API.
 - [agent/escrow_windows.go:99](../../../agent/escrow_windows.go#L99)
 - [agent/overview_windows.go:72](../../../agent/overview_windows.go#L72)
 - [agent/overview_windows.go:75](../../../agent/overview_windows.go#L75)
-- [agent/overview_windows.go:77](../../../agent/overview_windows.go#L77)
-- [agent/overview_windows.go:79](../../../agent/overview_windows.go#L79)
+- [agent/overview_windows.go:76](../../../agent/overview_windows.go#L76)
+- [agent/overview_windows.go:78](../../../agent/overview_windows.go#L78)

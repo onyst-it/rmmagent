@@ -3,8 +3,8 @@ type: object
 cluster: endpoint
 universe: live
 status: verified
-verified_on: 2026-12-29
-revision: 6929fbcf382069ebe62eeb2df159eeea6cb76a46
+verified_on: 2027-01-01
+revision: 3e0047e3df8e4601fa3a028401cff37b836af1a6
 entity: agent/session_guard_windows.go
 ---
 
@@ -38,4 +38,4 @@ The native state machine consumes session checks. Keep credentials out of exampl
 - [agent/session_guard_windows.go:15](../../../agent/session_guard_windows.go#L15)
 - [agent/session_guard_windows.go:25](../../../agent/session_guard_windows.go#L25)
 - [agent/session_guard_windows.go:52](../../../agent/session_guard_windows.go#L52)
-- [agent/rotation_windows.go:167](../../../agent/rotation_windows.go#L167)
+- [agent/rotation_windows.go:173](../../../agent/rotation_windows.go#L173)
