@@ -3,7 +3,7 @@ type: process
 universe: live
 status: verified
 verified_on: 2027-01-02
-revision: 9116ce1ed30831dba6a7fbd2206c00d35fe17477
+revision: 312afabc9ad1d71fb99cbfd45f9e94a10cc80336
 consumes: [../objects/updates/catalog.md]
 produces: [../objects/updates/catalog.md]
 ---
