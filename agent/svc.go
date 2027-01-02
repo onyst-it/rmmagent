@@ -107,7 +107,6 @@ func (a *Agent) AgentSvc(nc *nats.Conn) {
 	if runtime.GOOS == "windows" {
 		go a.runCortenDeskPolicy()
 		go a.runWindowsOverview()
-		go a.runAdminRotation()
 	}
 
 	if runtime.GOOS == "darwin" {

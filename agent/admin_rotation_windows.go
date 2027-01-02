@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -109,26 +108,4 @@ func rotateManagedAdmin(password, sid string) bool {
 		return false
 	}
 	return runAdminRotationScripts(password, name)
-}
-
-// The backend owns the encrypted envelope and confirmation state. The agent
-// only asks it to start the next rotation; the existing NATS journal protocol
-// then prepares, applies and commits the sealed password.
-func (a *Agent) requestAdminRotation() {
-	if _, state := adminInventory(); state == "disabled" || state == "unsupported" || state == "review" {
-		return
-	}
-	cfg := NewAgentConfig()
-	if cfg.BaseURL == "" || cfg.Token == "" || cfg.AgentID == "" {
-		return
-	}
-	_ = writeAsset(cfg, strings.NewReader(`{"operation":"rotate_admin"}`), io.Discard, fieldSources{})
-}
-
-func (a *Agent) runAdminRotation() {
-	time.Sleep(time.Duration(randRange(30, 90)) * time.Second)
-	for {
-		a.requestAdminRotation()
-		time.Sleep(time.Hour)
-	}
 }
