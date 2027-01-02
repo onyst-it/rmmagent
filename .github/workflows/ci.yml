@@ -45,7 +45,9 @@ jobs:
         run: python3 -IB releases/test_automatic.py
 
       - name: Verify version metadata and agent update recovery
-        run: go test . ./agent -run '^Test(ReleaseVersionMetadata|CompareStableAgentVersions|Update.*|RecoverableUpdate.*|AssetWrite.*)$'
+        run: |
+          go test . ./agent -run '^Test(ReleaseVersionMetadata|CompareStableAgentVersions|Update.*|RecoverableUpdate.*|AssetWrite.*)$'
+          go test ./releases/check-windows
 
       - name: Select the release toolchain after compatibility tests
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
@@ -83,6 +85,8 @@ jobs:
           for spec in linux:linux windows:exe; do
             CGO_ENABLED=0 GOARCH=amd64 GOOS=${spec%:*} go build -mod=readonly -trimpath -ldflags "-s -w" -o "unsigned/agent.${spec#*:}" .
           done
+          go run ./releases/check-windows unsigned/agent.exe "$version"
+          unsigned/agent.linux -version | grep -Fx "Tactical RMM Agent: $version"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: (github.event_name == 'push' || (github.event_name == 'repository_dispatch' && github.actor == 'github-actions[bot]' && github.event.client_payload.sha == github.sha)) && github.ref == 'refs/heads/master' && github.repository == 'onyst-it/rmmagent'
         with:
