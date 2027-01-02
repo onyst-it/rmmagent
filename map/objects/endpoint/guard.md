@@ -4,7 +4,7 @@ cluster: endpoint
 universe: live
 status: verified
 verified_on: 2027-01-01
-revision: 3e0047e3df8e4601fa3a028401cff37b836af1a6
+revision: 46943fa8800a899bfb70fdb2018bc447f613710f
 entity: agent/session_guard_windows.go
 ---
 
@@ -18,7 +18,7 @@ A locked or disconnected session may still depend on the account.
 
 ## Shape
 
-The guard checks session state and the rotation state machine handles pending work. Verify uncertain session cases with fixtures.
+A password renewal requires a confirmed journal and the existing local identity. Check sessions before preparation and again immediately before the password change. A busy or uncertain session defers the operation without confirming it. A password renewal does not run account setup or group cleanup.
 
 ## Connected to
 
@@ -38,4 +38,7 @@ The native state machine consumes session checks. Keep credentials out of exampl
 - [agent/session_guard_windows.go:15](../../../agent/session_guard_windows.go#L15)
 - [agent/session_guard_windows.go:25](../../../agent/session_guard_windows.go#L25)
 - [agent/session_guard_windows.go:52](../../../agent/session_guard_windows.go#L52)
-- [agent/rotation_windows.go:173](../../../agent/rotation_windows.go#L173)
+- [agent/rotation_windows.go:247](../../../agent/rotation_windows.go#L247)
+- [agent/rotation_windows.go:87](../../../agent/rotation_windows.go#L87)
+- [agent/rotation_windows.go:108](../../../agent/rotation_windows.go#L108)
+- [agent/rotation_windows.go:235](../../../agent/rotation_windows.go#L235)
