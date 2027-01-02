@@ -21,6 +21,51 @@ func TestGuardRejectsWindowsSessions(t *testing.T) {
 	}
 }
 
+func TestRenewalFinalSessionCheck(t *testing.T) {
+	called := 0
+	change := func() bool { called++; return false }
+	applied, deferred := checkedRenewal(func() bool { return false }, change)
+	if called != 0 || applied || !deferred {
+		t.Fatal("a busy or unknown session must defer without attempting the change")
+	}
+	applied, deferred = checkedRenewal(func() bool { return true }, change)
+	if called != 1 || applied || deferred {
+		t.Fatal("a failed Windows operation must not count as a deferral or confirmation")
+	}
+}
+
+func TestRenewalRequiresKnownIdentity(t *testing.T) {
+	prior, next := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	record := rotationRecord{ID: prior, SID: "local-sid", Binding: "bound"}
+	if !renewalIdentity(record, "bound", "local-sid", prior, next) {
+		t.Fatal("existing account rejected")
+	}
+	for _, actual := range []string{"", "missing", "replacement"} {
+		if renewalIdentity(record, "bound", actual, prior, next) {
+			t.Fatal("unverified identity")
+		}
+	}
+	if renewalIdentity(record, "other", "local-sid", prior, next) || renewalIdentity(record, "bound", "local-sid", next, prior) {
+		t.Fatal("foreign enrollment or stale operation")
+	}
+	record.ID = next
+	if renewalIdentity(record, "bound", "local-sid", prior, next) {
+		t.Fatal("unrelated operation")
+	}
+	record.Parent = prior
+	if !renewalIdentity(record, "bound", "local-sid", prior, next) {
+		t.Fatal("retry rejected")
+	}
+	record.SID = "missing"
+	if renewalIdentity(record, "bound", "local-sid", prior, next) {
+		t.Fatal("missing identity is not a wildcard")
+	}
+	record.SID = ""
+	if renewalIdentity(record, "bound", "local-sid", prior, next) {
+		t.Fatal("automatic enrollment requires an identity")
+	}
+}
+
 func TestReceiptSurvivesDroppedReplies(t *testing.T) {
 	var journal rotationRecord
 	store := func(r rotationRecord) bool { journal = r; return true }

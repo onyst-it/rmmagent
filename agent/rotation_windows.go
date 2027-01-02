@@ -21,6 +21,7 @@ import (
 var rotationMu sync.Mutex
 var rotationID = regexp.MustCompile("^[a-f0-9]{32}$")
 var flushRotation = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegFlushKey")
+var updateManagedUser = windows.NewLazySystemDLL("netapi32.dll").NewProc("NetUserSetInfo")
 
 // One journal per credential. Never accept a target username, executable or
 // plaintext password from an incoming rotation message.
@@ -81,8 +82,34 @@ func sealAdmin(publicKey string, id string, password string) (string, error) {
 	return base64.StdEncoding.EncodeToString(blob), nil
 }
 
-func setExistingManagedPassword(password, sid string) bool {
-	return rotateManagedAdmin(password, sid)
+// A renewal is password-only. Account setup, cleanup and group changes are
+// never a fallback for a failed identity check or a failed Windows operation.
+func setExistingManagedPassword(password, sid string) (applied, deferred bool) {
+	if actual, state := managedIdentity(); state != "request" || actual == "" || actual != sid {
+		return false, false
+	}
+	user, _ := windows.UTF16PtrFromString(managedLogin)
+	pwd, err := windows.UTF16FromString(password)
+	if err != nil || password == "" {
+		return false, false
+	}
+	defer func() {
+		for i := range pwd {
+			pwd[i] = 0
+		}
+	}()
+	info := struct{ Password *uint16 }{&pwd[0]}
+	return checkedRenewal(noManagedSessions, func() bool {
+		result, _, _ := updateManagedUser.Call(0, uintptr(unsafe.Pointer(user)), 1003, uintptr(unsafe.Pointer(&info)), 0)
+		return result == 0
+	})
+}
+
+func checkedRenewal(idle, change func() bool) (applied, deferred bool) {
+	if !idle() {
+		return false, true
+	}
+	return change(), false
 }
 
 func readRotation(key registry.Key, kind, target string) (rotationRecord, error) {
@@ -104,6 +131,13 @@ func readRotation(key registry.Key, kind, target string) (rotationRecord, error)
 func rotationRPC(data map[string]string) map[string]string {
 	fail := map[string]string{"status": "rotation_blocked"}
 	kind, id := data["kind"], data["rotation_id"]
+	renewal := kind == "admin_renewal"
+	if renewal {
+		if !rotationID.MatchString(data["previous"]) || (data["phase"] != "prepare" && data["phase"] != "apply") {
+			return fail
+		}
+		kind, data["kind"] = "admin", "admin"
+	}
 	if !rotationID.MatchString(id) || (kind != "admin" && kind != "rustdesk") || !rotationMu.TryLock() {
 		return fail
 	}
@@ -142,7 +176,25 @@ func rotationRPC(data map[string]string) map[string]string {
 	}
 	value := kind + "Journal"
 	rec, err := readRotation(key, kind, target)
-	if err != nil || (rec.ID != "" && (rec.Binding != binding || (rec.SID != sid && rec.SID != "missing" && sid != "missing"))) {
+	if err != nil {
+		return fail
+	}
+	if kind == "admin" && binding == "" && rec.SID != "" {
+		sid = rec.SID
+	}
+	if renewal {
+		actual, state := managedIdentity()
+		if state != "request" || !renewalIdentity(rec, binding, actual, data["previous"], id) {
+			return fail
+		}
+		sid = actual
+		if rec.Phase != "applied" && !rotationIdle() {
+			return map[string]string{"status": "session_deferred", "rotation_id": id}
+		}
+	} else if kind == "admin" && data["phase"] != "commit" && (data["previous"] != "" || rec.Parent != "") {
+		return fail
+	}
+	if !renewal && rec.ID != "" && (rec.Binding != binding || (rec.SID != sid && rec.SID != "missing" && sid != "missing")) {
 		return fail
 	}
 	save := func(r rotationRecord) bool {
@@ -158,16 +210,38 @@ func rotationRPC(data map[string]string) map[string]string {
 		code, _, _ := flushRotation.Call(uintptr(key))
 		return code == 0
 	}
+	var deferred bool
 	apply := func(r rotationRecord) bool {
 		if kind == "admin" {
-			return setExistingManagedPassword(r.Password, sid)
+			if renewal {
+				var applied bool
+				applied, deferred = setExistingManagedPassword(r.Password, sid)
+				return applied
+			}
+			return rotateManagedAdmin(r.Password, sid)
 		}
 		data["password"] = r.Password
 		defer delete(data, "password")
 		status, _ := cortendeskCommand("cortendesk_password", data)
 		return status == "ok"
 	}
-	return rotationStep(rec, data, target, save, apply)
+	reply := rotationStep(rec, data, target, save, apply)
+	if deferred {
+		return map[string]string{"status": "session_deferred", "rotation_id": id}
+	}
+	return reply
+}
+
+func renewalIdentity(rec rotationRecord, binding, actual, previous, id string) bool {
+	if rec.ID == "" || rec.Binding != binding || actual == "" || actual == "missing" {
+		return false
+	}
+	if previous == id || (rec.ID != previous && (rec.ID != id || rec.Parent != previous)) {
+		return false
+	}
+	// Older locally configured receipts have no SID. Pin the verified local
+	// identity on the first renewal. A known SID can never be replaced.
+	return rec.SID == actual || (rec.SID == "" && binding == "")
 }
 
 func rotationStep(r rotationRecord, data map[string]string, target string, save func(rotationRecord) bool, apply func(rotationRecord) bool) map[string]string {
