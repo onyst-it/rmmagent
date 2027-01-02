@@ -3,7 +3,7 @@ type: process
 universe: live
 status: verified
 verified_on: 2027-01-02
-revision: 85109afbadb198b8969a851595402082ccaa4d23
+revision: 0ef4ad2da7750178b9bc18b3974be0c551f30c88
 consumes: [../objects/updates/catalog.md]
 produces: [../objects/updates/catalog.md]
 ---
@@ -26,9 +26,10 @@ A master push grants release approval. When runtime inputs change without a vers
 4. If the revision must advance, push normally and request fresh CI for the exact head. [releases/advance.py:88](../../releases/advance.py#L88)
 5. Verify the build identity before site signing. [ops/signing/prepare.py:74](../../ops/signing/prepare.py#L74)
 6. Authenticate the site receipt and check the release binding. [releases/automatic.py:39](../../releases/automatic.py#L39)
-7. Verify the bytes of both runtime files before publication. [releases/publish.py:53](../../releases/publish.py#L53)
+7. Verify the signed receipt and both runtime hashes before creating a CMS-era release. Include its public proof and verify the GitHub upload before recording completion. [releases/publish.py:53](../../releases/publish.py#L53) [releases/publish.py:118](../../releases/publish.py#L118) [releases/publish.py:129](../../releases/publish.py#L129)
 8. Push the checked ledger and source tag together without forcing. [releases/automatic.py:197](../../releases/automatic.py#L197)
 9. For an explicit ledger repair, review the separate publication workflow. [.github/workflows/publish-runtime.yml:5](../../.github/workflows/publish-runtime.yml#L5)
+10. Repair a missing public CMS receipt by appending only its verified proof asset. Keep existing runtimes, sums, tags and receipts immutable. The three pre-receipt releases remain grandfathered. [releases/publish.py:194](../../releases/publish.py#L194)
 
 ## If you change this
 

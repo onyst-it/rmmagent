@@ -3,8 +3,8 @@ type: object
 cluster: updates
 universe: live
 status: verified
-verified_on: 2026-12-30
-revision: 0d13e038ad7d6d53b42a99391f424f4698c19590
+verified_on: 2027-01-02
+revision: 0ef4ad2da7750178b9bc18b3974be0c551f30c88
 entity: releases/approved.json
 ---
 
@@ -22,7 +22,7 @@ The Go catalog embeds the approval data. The master completion workflow records 
 
 ## Connected to
 
-The publisher reads approved metadata and rollback validation reads the embedded pins.
+The publisher reads approved metadata and rollback validation reads the embedded pins. CMS-era GitHub releases also carry a verified public signing receipt. A repair can append only a missing receipt after checking the existing runtime pins; the explicit pre-receipt legacy releases stay unchanged.
 
 ## If you change this
 
@@ -40,3 +40,4 @@ The master build authorizes signing. The completion workflow records verified ha
 - [releases/catalog.go:12](../../../releases/catalog.go#L12)
 - [.github/workflows/publish-runtime.yml:5](../../../.github/workflows/publish-runtime.yml#L5)
 - [releases/publish.py:53](../../../releases/publish.py#L53)
+- [releases/publish.py:194](../../../releases/publish.py#L194)
