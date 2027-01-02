@@ -4,7 +4,7 @@ cluster: updates
 universe: live
 status: verified
 verified_on: 2026-12-30
-revision: 9f936df7e00abafd0a5901b7adaebc1d6927abd4
+revision: 0d13e038ad7d6d53b42a99391f424f4698c19590
 entity: releases/approved.json
 ---
 
