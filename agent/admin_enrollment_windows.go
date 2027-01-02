@@ -58,6 +58,31 @@ func (g adminGrant) accepts(binding, sid string, now time.Time) bool {
 	return binding != "" && binding == g.binding && sid != "" && sid == g.sid && now.Before(g.expires)
 }
 
+// An unconfirmed first setup can have created its fixed local account before
+// optional cleanup failed. Reconcile only that same prepared operation, or its
+// applied receipt with an exact SID. Known identities and renewals stay strict.
+func canResumeAdminSetup(r rotationRecord, g adminGrant, binding, id, actual, state string, now time.Time) bool {
+	phase := r.Phase == "prepared" || (r.Phase == "applied" && r.SID == actual)
+	return r.Kind == "admin" && phase && r.Parent == "" &&
+		rotationID.MatchString(id) && r.ID == id &&
+		binding != "" && binding == g.binding && r.Binding == binding &&
+		g.recipient != "" && r.Target == g.recipient && now.Before(g.expires) &&
+		state == "request" && actual != "" && actual != "missing" &&
+		(r.SID == "missing" || r.SID == actual) && (g.sid == "missing" || g.sid == actual)
+}
+
+func resumeAdminSetup(r rotationRecord, g *adminGrant, binding, id, actual, state string, now time.Time, save func(rotationRecord) bool) bool {
+	if !canResumeAdminSetup(r, *g, binding, id, actual, state, now) {
+		return false
+	}
+	r.SID = actual
+	if !save(r) {
+		return false
+	}
+	g.sid = actual
+	return true
+}
+
 func eligibleLocalAdmin(product string, members []adminMember, name string, flags, rid uint32) string {
 	if product != "WinNT" && product != "ServerNT" {
 		return "unsupported"
@@ -194,9 +219,6 @@ func activateAdmin(g adminGrant) bool {
 	if currentAdmin.binding != "" && g.binding != currentAdmin.binding {
 		return false
 	}
-	if currentAdmin.sid != "" && g.sid != currentAdmin.sid {
-		return false
-	}
 	key, _, err := registry.CreateKey(registry.LOCAL_MACHINE, rotationKey, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		return false
@@ -206,9 +228,25 @@ func activateAdmin(g adminGrant) bool {
 		return false
 	}
 	saved, err := readRotation(key, "admin", g.recipient)
-	if err != nil || (saved.ID != "" && (saved.Binding != g.binding || saved.SID != g.sid)) {
+	if err != nil {
 		return false
 	}
+	resume := false
+	if saved.ID != "" && (saved.SID != g.sid || (currentAdmin.sid == "missing" && g.sid != "missing")) {
+		actual, state := managedIdentity()
+		resume = actual == g.sid && canResumeAdminSetup(saved, g, g.binding, saved.ID, actual, state, time.Now())
+	}
+	if currentAdmin.sid != "" && g.sid != currentAdmin.sid &&
+		(currentAdmin.sid != "missing" || !resume) {
+		return false
+	}
+	if saved.ID != "" && (saved.Binding != g.binding || saved.SID != g.sid) && !resume {
+		return false
+	}
+	if resume && saved.Phase == "applied" && !saveRotation(key, "adminJournal", saved) {
+		return false
+	}
+	// The journal is pinned only by a matching apply RPC, never by inventory.
 	currentAdmin = g
 	return true
 }

@@ -128,6 +128,19 @@ func readRotation(key registry.Key, kind, target string) (rotationRecord, error)
 	return rec, nil
 }
 
+func saveRotation(key registry.Key, value string, r rotationRecord) bool {
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return false
+	}
+	encrypted, err := secureBlob(raw, true)
+	if err != nil || key.SetBinaryValue(value, encrypted) != nil {
+		return false
+	}
+	code, _, _ := flushRotation.Call(uintptr(key))
+	return code == 0
+}
+
 func rotationRPC(data map[string]string) map[string]string {
 	fail := map[string]string{"status": "rotation_blocked"}
 	kind, id := data["kind"], data["rotation_id"]
@@ -156,7 +169,23 @@ func rotationRPC(data map[string]string) map[string]string {
 		if state == "missing" {
 			sid = "missing"
 		}
-		if adminMode(key) != "request" || !currentAdmin.accepts(binding, sid, time.Now()) {
+		if adminMode(key) != "request" {
+			return fail
+		}
+		if !renewal && data["phase"] == "apply" && sid != "missing" {
+			prepared, err := readRotation(key, kind, currentAdmin.recipient)
+			if err != nil {
+				return fail
+			}
+			if canResumeAdminSetup(prepared, currentAdmin, binding, id, sid, state, time.Now()) {
+				if !resumeAdminSetup(prepared, &currentAdmin, binding, id, sid, state, time.Now(), func(r rotationRecord) bool {
+					return saveRotation(key, kind+"Journal", r)
+				}) {
+					return fail
+				}
+			}
+		}
+		if !currentAdmin.accepts(binding, sid, time.Now()) {
 			return fail
 		}
 		target = currentAdmin.recipient
@@ -200,16 +229,7 @@ func rotationRPC(data map[string]string) map[string]string {
 	}
 	save := func(r rotationRecord) bool {
 		r.Binding, r.SID = binding, sid
-		raw, err := json.Marshal(r)
-		if err != nil {
-			return false
-		}
-		encrypted, err := secureBlob(raw, true)
-		if err != nil || key.SetBinaryValue(value, encrypted) != nil {
-			return false
-		}
-		code, _, _ := flushRotation.Call(uintptr(key))
-		return code == 0
+		return saveRotation(key, value, r)
 	}
 	var deferred bool
 	apply := func(r rotationRecord) bool {
@@ -278,9 +298,6 @@ func rotationStep(r rotationRecord, data map[string]string, target string, save 
 				return fail
 			}
 		}
-		if !save(r) {
-			return fail
-		}
 	}
 	if r.ID != id || r.Kind != kind || r.Target != target {
 		return fail
@@ -289,6 +306,10 @@ func rotationStep(r rotationRecord, data map[string]string, target string, save 
 	switch data["phase"] {
 	case "prepare":
 		if r.Phase != "prepared" {
+			return fail
+		}
+		// A readable previous write may still have failed its durable flush.
+		if !save(r) {
 			return fail
 		}
 		if kind == "admin" {
@@ -302,9 +323,9 @@ func rotationStep(r rotationRecord, data map[string]string, target string, save 
 				return fail
 			}
 			r.Phase = "applied"
-			if !save(r) {
-				return fail
-			}
+		}
+		if r.Phase == "applied" && !save(r) {
+			return fail
 		}
 		reply["status"] = r.Phase
 	case "commit":

@@ -18,6 +18,7 @@ const (
 	adminPasswordAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 	adminPasswordEnv      = "ONYST_ADMIN_PASSWORD"
 	adminRandomNameEnv    = "ONYST_ADMIN_RANDOM_NAME"
+	adminNormalCompletion = "; exit 0"
 )
 
 var runPowerShellOneLiner = func(script string, env []string) (string, error) {
@@ -63,7 +64,29 @@ func randomAdminString(length int) (string, error) {
 }
 
 func makeAdminPassword() (string, error) {
-	return randomAdminString(adminPasswordLength)
+	return makeAdminPasswordWith(randomAdminString)
+}
+
+func makeAdminPasswordWith(draw func(int) (string, error)) (string, error) {
+	for {
+		value, err := draw(adminPasswordLength)
+		if err != nil {
+			return "", err
+		}
+		if adminPasswordHasCategories(value) {
+			return value, nil
+		}
+	}
+}
+
+func adminPasswordHasCategories(value string) bool {
+	var upper, lower, digit bool
+	for _, r := range value {
+		upper = upper || (r >= 'A' && r <= 'Z')
+		lower = lower || (r >= 'a' && r <= 'z')
+		digit = digit || (r >= '0' && r <= '9')
+	}
+	return upper && lower && digit
 }
 
 func makeAdminCandidate() (string, error) {
@@ -78,13 +101,19 @@ func makeAdminName() (string, error) {
 // executed. The password and randomized built-in account name travel in the
 // child environment so they do not appear in the process command line.
 func adminRotationScripts() []string {
-	return []string{
+	scripts := []string{
 		`$ErrorActionPreference='Stop'; Get-LocalUser | Where-Object { $_.Name -like 'onyst*' -and $_.Name -ne 'onyst_admin.la' } | Remove-LocalUser -ErrorAction SilentlyContinue`,
 		`$ErrorActionPreference='Stop'; $p = ConvertTo-SecureString -String $env:ONYST_ADMIN_PASSWORD -AsPlainText -Force; if (Get-LocalUser -Name 'onyst_admin.la' -ErrorAction SilentlyContinue) { Set-LocalUser -Name 'onyst_admin.la' -Password $p -FullName 'ONYST Support' -PasswordNeverExpires $true -AccountNeverExpires; Enable-LocalUser -Name 'onyst_admin.la' } else { New-LocalUser -Name 'onyst_admin.la' -Password $p -FullName 'ONYST Support' -PasswordNeverExpires -AccountNeverExpires | Out-Null }`,
 		`$ErrorActionPreference='Stop'; Add-LocalGroupMember -SID 'S-1-5-32-544' -Member 'onyst_admin.la' -ErrorAction SilentlyContinue; Remove-LocalGroupMember -SID 'S-1-5-32-545' -Member 'onyst_admin.la' -ErrorAction SilentlyContinue`,
 		`$ErrorActionPreference='Stop'; $a = Get-LocalUser | Where-Object { $_.SID.Value -like '*-500' } | Select-Object -First 1; if ($a) { Disable-LocalUser -SID $a.SID -ErrorAction SilentlyContinue; if ($a.Name -eq 'Administrator') { Rename-LocalUser -SID $a.SID -NewName $env:ONYST_ADMIN_RANDOM_NAME -ErrorAction SilentlyContinue } }`,
 		`$ErrorActionPreference='Stop'; $p = 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'; Remove-Item -Path $p -Force -ErrorAction SilentlyContinue; New-Item -Path $p -Force | Out-Null; New-ItemProperty -Path $p -Name 'Administrator' -Value 0 -PropertyType DWord -Force | Out-Null`,
 	}
+	// Ignored cleanup errors may set $? to false. Only normal completion
+	// reaches this statement. A critical Stop error still terminates first.
+	for i := range scripts {
+		scripts[i] += adminNormalCompletion
+	}
+	return scripts
 }
 
 func runAdminRotationScripts(password, name string, allowPassword func() bool) bool {

@@ -140,3 +140,95 @@ func TestLocalEnvelopeAndJournal(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiptRequiresDurableRetry(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := base64.StdEncoding.EncodeToString(der)
+	id := strings.Repeat("c", 32)
+	req := map[string]string{"rotation_id": id, "kind": "admin", "phase": "prepare"}
+	var journal rotationRecord
+	preparedDurable, appliedDurable := false, false
+	saves, applied := 0, 0
+	store := func(next rotationRecord) bool {
+		// Model a successful registry write followed by a failed flush. A
+		// subsequent request sees the new record despite the failed save.
+		journal = next
+		saves++
+		switch next.Phase {
+		case "prepared":
+			return preparedDurable
+		case "applied":
+			return appliedDurable
+		default:
+			t.Fatal("unexpected journal phase")
+			return false
+		}
+	}
+	var original rotationRecord
+	update := func(next rotationRecord) bool {
+		applied++
+		if next.ID != original.ID || next.Password != original.Password || next.Envelope != original.Envelope {
+			t.Fatal("apply changed the prepared operation or credential")
+		}
+		return true
+	}
+	pending := func() {
+		t.Helper()
+		before := saves
+		reply := rotationStep(journal, req, target, store, update)
+		if reply["status"] != "pending" || reply["candidate"] != "" || reply["sealed"] != "" {
+			t.Fatal("acknowledged an unflushed journal")
+		}
+		if saves <= before {
+			t.Fatal("retry did not attempt a durable save")
+		}
+	}
+	pending()
+	original = journal
+	if original.ID != id || original.Kind != "admin" || original.Phase != "prepared" || original.Password == "" || original.Envelope == "" {
+		t.Fatal("initial failed flush did not retain its prepared record")
+	}
+	unchanged := func(phase string) {
+		t.Helper()
+		if journal.ID != original.ID || journal.Kind != original.Kind || journal.Target != original.Target ||
+			journal.Parent != original.Parent || journal.Password != original.Password || journal.Envelope != original.Envelope || journal.Phase != phase {
+			t.Fatal("retry replaced the journal operation or staged credential")
+		}
+	}
+	for i := 0; i < 2; i++ {
+		pending()
+		unchanged("prepared")
+	}
+	preparedDurable = true
+	prepared := rotationStep(journal, req, target, store, update)
+	if prepared["status"] != "prepared" || prepared["rotation_id"] != id || prepared["sealed"] != original.Envelope || applied != 0 {
+		t.Fatal("durable preparation did not preserve its response")
+	}
+	unchanged("prepared")
+	req["phase"] = "apply"
+	pending()
+	if applied != 1 {
+		t.Fatal("initial apply did not occur exactly once")
+	}
+	unchanged("applied")
+	for i := 0; i < 2; i++ {
+		pending()
+		unchanged("applied")
+		if applied != 1 {
+			t.Fatal("failed receipt flush repeated the password operation")
+		}
+	}
+	appliedDurable = true
+	confirmed := rotationStep(journal, req, target, store, update)
+	if confirmed["status"] != "applied" || confirmed["rotation_id"] != id || applied != 1 {
+		t.Fatal("durable applied receipt did not complete idempotently")
+	}
+	unchanged("applied")
+}

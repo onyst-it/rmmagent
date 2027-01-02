@@ -1,9 +1,14 @@
 package agent
 
 import (
+	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAdminRotationScripts(t *testing.T) {
@@ -35,6 +40,9 @@ func TestAdminRotationScripts(t *testing.T) {
 		}
 	}
 	for _, script := range scripts {
+		if !strings.HasSuffix(script, adminNormalCompletion) {
+			t.Fatal("setup command lacks an explicit normal completion status")
+		}
 		if strings.Contains(strings.ToLower(script), ".ps1") || strings.Contains(script, "-File") {
 			t.Fatalf("rotation must use one-liners, not a script file: %s", script)
 		}
@@ -51,6 +59,9 @@ func TestAdminCandidate(t *testing.T) {
 		if len(value) != adminPasswordLength {
 			t.Fatalf("expected %d characters, got %d", adminPasswordLength, len(value))
 		}
+		if !adminPasswordHasCategories(value) {
+			t.Fatal("admin candidate lacks a required character category")
+		}
 		for _, r := range value {
 			if !strings.ContainsRune(adminPasswordAlphabet, r) {
 				t.Fatalf("unexpected character %q", r)
@@ -60,6 +71,85 @@ func TestAdminCandidate(t *testing.T) {
 			t.Fatal("duplicate candidate")
 		}
 		seen[value] = true
+	}
+}
+
+func TestAdminPasswordCategories(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		valid bool
+	}{
+		{"", false},
+		{"Abcdefghijklmn", false},
+		{"ABCDEFGHIJKLM1", false},
+		{"abcdefghijklm1", false},
+		{"Aaaaaaaaaaaaa0", true},
+	} {
+		if adminPasswordHasCategories(tc.value) != tc.valid {
+			t.Fatal("incorrect character category validation")
+		}
+	}
+	values := []string{"Abcdefghijklmn", "ABCDEFGHIJKLM1", "abcdefghijklm1", "Aaaaaaaaaaaaa0"}
+	calls := 0
+	value, err := makeAdminPasswordWith(func(length int) (string, error) {
+		if length != adminPasswordLength || calls >= len(values) {
+			t.Fatal("unexpected password sampling request")
+		}
+		result := values[calls]
+		calls++
+		return result, nil
+	})
+	if err != nil || calls != len(values) || value != values[len(values)-1] {
+		t.Fatal("a password missing a required category was accepted")
+	}
+	want := errors.New("random source unavailable")
+	if _, err := makeAdminPasswordWith(func(int) (string, error) { return "", want }); !errors.Is(err, want) {
+		t.Fatal("random source error was lost")
+	}
+}
+
+func TestAdminNormalCompletion(t *testing.T) {
+	powershell, err := exec.LookPath("powershell.exe")
+	if err != nil {
+		t.Skip("Windows PowerShell unavailable")
+	}
+	batchHost, err := exec.LookPath("cmd.exe")
+	if err != nil {
+		t.Skip("Windows Batch host unavailable")
+	}
+	for _, tc := range []struct {
+		name, command string
+		exit          int
+	}{
+		{"suppressed error control", "$ErrorActionPreference='Stop'; Write-Error 'synthetic cleanup' -ErrorAction SilentlyContinue", 1},
+		{"suppressed cleanup completes", "$ErrorActionPreference='Stop'; Write-Error 'synthetic cleanup' -ErrorAction SilentlyContinue" + adminNormalCompletion, 0},
+		{"critical operation still fails", "$ErrorActionPreference='Stop'; throw 'synthetic critical failure'" + adminNormalCompletion, 1},
+		{"critical cmdlet error still fails", "$ErrorActionPreference='Stop'; Write-Error 'synthetic critical cmdlet failure'" + adminNormalCompletion, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			batch := "@echo off\r\n\"" + powershell + "\" -NoLogo -NonInteractive -NoProfile -Command \"" + tc.command + "\"\r\nexit /b %errorlevel%\r\n"
+			if err := os.WriteFile(filepath.Join(dir, "exit-status.cmd"), []byte(batch), 0600); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, batchHost, "/d", "/c", `.\exit-status.cmd`)
+			cmd.Dir = dir
+			output, err := cmd.CombinedOutput()
+			if ctx.Err() != nil {
+				t.Fatal("synthetic Batch fixture timed out")
+			}
+			if err != nil {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatal("could not start synthetic Batch fixture")
+				}
+			}
+			if cmd.ProcessState.ExitCode() != tc.exit {
+				t.Fatalf("expected process status %d, got %d, fixture output %s", tc.exit, cmd.ProcessState.ExitCode(), output)
+			}
+		})
 	}
 }
 

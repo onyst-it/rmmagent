@@ -51,6 +51,105 @@ func TestAdminEligibility(t *testing.T) {
 	}
 }
 
+func TestAdminEnrollmentResumeRequiresBoundPreparation(t *testing.T) {
+	now := time.Unix(1000, 0)
+	id := strings.Repeat("a", 32)
+	actual := "S-1-5-21-1-2-3-1001"
+	r := rotationRecord{Kind: "admin", ID: id, Phase: "prepared", Target: "recipient", Binding: "binding", SID: "missing"}
+	g := adminGrant{recipient: "recipient", binding: "binding", sid: "missing", expires: now.Add(time.Hour)}
+	if !canResumeAdminSetup(r, g, "binding", id, actual, "request", now) {
+		t.Fatal("same unconfirmed setup could not resume")
+	}
+	for _, field := range []string{"kind", "phase", "parent", "id", "binding", "target", "sid"} {
+		bad := r
+		switch field {
+		case "kind":
+			bad.Kind = "rustdesk"
+		case "phase":
+			bad.Phase = "applied"
+		case "parent":
+			bad.Parent = strings.Repeat("b", 32)
+		case "id":
+			bad.ID = strings.Repeat("b", 32)
+		case "binding":
+			bad.Binding = "another client"
+		case "target":
+			bad.Target = "another recipient"
+		case "sid":
+			bad.SID = "S-1-5-21-1-2-3-1002"
+		}
+		if canResumeAdminSetup(bad, g, "binding", id, actual, "request", now) {
+			t.Errorf("accepted changed %s", field)
+		}
+	}
+	for _, state := range []string{"missing", "disabled", "review", "unsupported"} {
+		if canResumeAdminSetup(r, g, "binding", id, actual, state, now) {
+			t.Errorf("accepted account state %s", state)
+		}
+	}
+	for _, sid := range []string{"", "missing"} {
+		if canResumeAdminSetup(r, g, "binding", id, sid, "request", now) {
+			t.Fatal("accepted unverified account identity")
+		}
+	}
+	if canResumeAdminSetup(r, g, "other", id, actual, "request", now) ||
+		canResumeAdminSetup(r, g, "binding", strings.Repeat("b", 32), actual, "request", now) ||
+		canResumeAdminSetup(r, g, "binding", id, actual, "request", g.expires) {
+		t.Fatal("accepted mismatched or expired grant")
+	}
+	g.sid = "S-1-5-21-1-2-3-1002"
+	if canResumeAdminSetup(r, g, "binding", id, actual, "request", now) {
+		t.Fatal("replaced a known grant identity")
+	}
+}
+
+func TestAdminEnrollmentResumePersistsIdentityFirst(t *testing.T) {
+	now := time.Unix(1000, 0)
+	id := strings.Repeat("a", 32)
+	actual := "S-1-5-21-1-2-3-1001"
+	r := rotationRecord{Kind: "admin", ID: id, Phase: "prepared", Target: "recipient", Binding: "binding", SID: "missing", Password: "fixture", Envelope: "sealed fixture"}
+	g := adminGrant{recipient: "recipient", binding: "binding", sid: "missing", expires: now.Add(time.Hour)}
+	failed := func(next rotationRecord) bool {
+		if g.sid != "missing" || next.SID != actual {
+			t.Fatal("identity advanced before durable save")
+		}
+		return false
+	}
+	if resumeAdminSetup(r, &g, "binding", id, actual, "request", now, failed) || g.sid != "missing" {
+		t.Fatal("failed persistence advanced the grant")
+	}
+	var saved rotationRecord
+	store := func(next rotationRecord) bool { saved = next; return true }
+	if !resumeAdminSetup(r, &g, "binding", id, actual, "request", now, store) || g.sid != actual {
+		t.Fatal("verified setup did not resume")
+	}
+	if saved.ID != r.ID || saved.Password != r.Password || saved.Envelope != r.Envelope || saved.Phase != "prepared" || saved.SID != actual {
+		t.Fatal("resume changed the pending operation or staged credential")
+	}
+	// A restart or failed flush may leave the saved SID ahead of memory.
+	g.sid = "missing"
+	if !resumeAdminSetup(saved, &g, "binding", id, actual, "request", now, store) {
+		t.Fatal("durable identity pin could not be retried")
+	}
+	other := saved
+	other.SID = "S-1-5-21-1-2-3-1002"
+	if resumeAdminSetup(other, &g, "binding", id, actual, "request", now, store) {
+		t.Fatal("replaced an already recorded identity")
+	}
+	// An applied record can outlive a failed flush and the old in-memory grant.
+	// Recover its matching receipt without executing another password operation.
+	saved.Phase = "applied"
+	g.sid = "missing"
+	if !resumeAdminSetup(saved, &g, "binding", id, actual, "request", now, store) {
+		t.Fatal("applied identity receipt could not be recovered")
+	}
+	request := map[string]string{"kind": "admin", "rotation_id": id, "phase": "apply"}
+	never := func(rotationRecord) bool { t.Fatal("applied password ran twice"); return false }
+	if rotationStep(saved, request, saved.Target, store, never)["status"] != "applied" {
+		t.Fatal("matching durable receipt could not be returned")
+	}
+}
+
 func TestAdminEnrollment(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 4096)
 	if err != nil {
