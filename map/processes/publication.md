@@ -2,8 +2,8 @@
 type: process
 universe: live
 status: verified
-verified_on: 2026-12-30
-revision: ff458672ec408c0416190cce88241bd4189a9804
+verified_on: 2027-01-02
+revision: 9116ce1ed30831dba6a7fbd2206c00d35fe17477
 consumes: [../objects/updates/catalog.md]
 produces: [../objects/updates/catalog.md]
 ---
@@ -20,7 +20,7 @@ A master push grants release approval. When runtime inputs change without a vers
 
 ## Steps
 
-1. Test and build the master revision. [.github/workflows/ci.yml:77](../../.github/workflows/ci.yml#L77)
+1. Run the Windows enrollment, rotation, session deferral and recovery tests, then build the master revision. [.github/workflows/ci.yml:28](../../.github/workflows/ci.yml#L28) [.github/workflows/ci.yml:77](../../.github/workflows/ci.yml#L77)
 2. Start the completion job for a successful matching build. [.github/workflows/automatic.yml:3](../../.github/workflows/automatic.yml#L3)
 3. Compare runtime inputs with the approved commit. [releases/advance.py:53](../../releases/advance.py#L53)
 4. If the revision must advance, push normally and request fresh CI for the exact head. [releases/advance.py:88](../../releases/advance.py#L88)
