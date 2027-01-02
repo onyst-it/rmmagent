@@ -3,7 +3,7 @@ type: process
 universe: live
 status: verified
 verified_on: 2027-01-02
-revision: 312afabc9ad1d71fb99cbfd45f9e94a10cc80336
+revision: 85109afbadb198b8969a851595402082ccaa4d23
 consumes: [../objects/updates/catalog.md]
 produces: [../objects/updates/catalog.md]
 ---
@@ -20,7 +20,7 @@ A master push grants release approval. When runtime inputs change without a vers
 
 ## Steps
 
-1. Run the Windows enrollment, rotation, session deferral and recovery tests, then build the master revision. [.github/workflows/ci.yml:28](../../.github/workflows/ci.yml#L28) [.github/workflows/ci.yml:77](../../.github/workflows/ci.yml#L77)
+1. Run the Windows enrollment, rotation, session deferral and recovery tests, then build the master revision. Before uploading, validate the final Windows numeric versions, version strings and embedded manifest, plus the Linux runtime version output. [.github/workflows/ci.yml:28](../../.github/workflows/ci.yml#L28) [.github/workflows/ci.yml:79](../../.github/workflows/ci.yml#L79) [.github/workflows/ci.yml:88](../../.github/workflows/ci.yml#L88) [releases/check-windows/main.go:30](../../releases/check-windows/main.go#L30)
 2. Start the completion job for a successful matching build. [.github/workflows/automatic.yml:3](../../.github/workflows/automatic.yml#L3)
 3. Compare runtime inputs with the approved commit. [releases/advance.py:53](../../releases/advance.py#L53)
 4. If the revision must advance, push normally and request fresh CI for the exact head. [releases/advance.py:88](../../releases/advance.py#L88)
