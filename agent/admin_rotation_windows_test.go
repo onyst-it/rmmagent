@@ -67,32 +67,93 @@ func TestRunAdminRotationScripts(t *testing.T) {
 	original := runPowerShellOneLiner
 	defer func() { runPowerShellOneLiner = original }()
 	var calls int
-	var gotEnv []string
+	inherited := []string{"Path=fixture", "onyst_admin_password=stale", adminRandomNameEnv + "=stale"}
 	runPowerShellOneLiner = func(script string, env []string) (string, error) {
 		calls++
-		gotEnv = env
+		got := adminChildEnvironment(inherited, env)
+		want := "Path=fixture"
+		switch calls {
+		case 2:
+			want += "\n" + adminPasswordEnv + "=Password123456"
+		case 4:
+			want += "\n" + adminRandomNameEnv + "=RandomName1234"
+		}
+		if strings.Join(got, "\n") != want ||
+			strings.Contains(script, "$env:"+adminPasswordEnv) != (calls == 2) ||
+			strings.Contains(script, "$env:"+adminRandomNameEnv) != (calls == 4) {
+			t.Fatalf("unexpected setup environment at step %d", calls)
+		}
 		if !strings.Contains(script, "onyst_admin.la") && !strings.Contains(script, "SpecialAccounts") && !strings.Contains(script, "*-500") {
 			t.Fatalf("unexpected script: %s", script)
 		}
 		return "", nil
 	}
-	if !runAdminRotationScripts("Password123456", "RandomName1234") {
+	idle := func() bool { return true }
+	if !runAdminRotationScripts("Password123456", "RandomName1234", idle) {
 		t.Fatal("rotation scripts failed")
 	}
 	if calls != len(adminRotationScripts()) {
 		t.Fatalf("expected %d calls, got %d", len(adminRotationScripts()), calls)
 	}
-	if !strings.Contains(strings.Join(gotEnv, "\n"), adminPasswordEnv+"=Password123456") ||
-		!strings.Contains(strings.Join(gotEnv, "\n"), adminRandomNameEnv+"=RandomName1234") {
-		t.Fatal("rotation environment missing")
-	}
-
 	calls = 0
 	runPowerShellOneLiner = func(string, []string) (string, error) {
 		calls++
 		return "", errors.New("failed")
 	}
-	if runAdminRotationScripts("Password123456", "RandomName1234") || calls != 1 {
+	if runAdminRotationScripts("Password123456", "RandomName1234", idle) || calls != 1 {
 		t.Fatal("rotation did not stop on failure")
+	}
+}
+
+func TestSetupRechecksBeforePassword(t *testing.T) {
+	original := runPowerShellOneLiner
+	defer func() { runPowerShellOneLiner = original }()
+	calls := 0
+	runPowerShellOneLiner = func(_ string, env []string) (string, error) {
+		calls++
+		if len(env) != 0 {
+			t.Fatal("input released before final check")
+		}
+		return "", nil
+	}
+	busy := func() bool { return false }
+	if runAdminRotationScripts("fixture", "fixture", busy) || calls != 1 {
+		t.Fatal("setup continued after a failed final check")
+	}
+}
+
+func TestSetupRequiresVerifiedIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		expected, actual, state string
+		ok                      bool
+	}{
+		{"local", "local", "request", true},
+		{"missing", "local", "request", true},
+		{"local", "other", "request", false},
+		{"local", "", "missing", false},
+		{"missing", "missing", "request", false},
+		{"missing", "", "request", false},
+		{"missing", "local", "disabled", false},
+		{"local", "local", "review", false},
+		{"local", "local", "unsupported", false},
+		{"", "local", "request", false},
+	} {
+		if verifiedSetupIdentity(tc.expected, tc.actual, tc.state) != tc.ok {
+			t.Errorf("unexpected result for %q, %q, %q", tc.expected, tc.actual, tc.state)
+		}
+	}
+}
+
+func TestSetupIncompleteDoesNotConfirm(t *testing.T) {
+	rec := rotationRecord{Kind: "admin", ID: strings.Repeat("a", 32), Phase: "prepared", Target: "fixture"}
+	request := map[string]string{"kind": rec.Kind, "rotation_id": rec.ID, "phase": "apply"}
+	store := func(rotationRecord) bool { t.Fatal("unverified result was saved"); return false }
+	apply := func(rotationRecord) bool {
+		// Simulate a successful exit with no direct administrator membership.
+		state := eligibleLocalAdmin("WinNT", nil, managedLogin, 512, 1024)
+		return verifiedSetupIdentity("local", "local", state)
+	}
+	if got := rotationStep(rec, request, rec.Target, store, apply); got["status"] != "pending" {
+		t.Fatal("incomplete setup acknowledged")
 	}
 }

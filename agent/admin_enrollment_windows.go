@@ -55,7 +55,7 @@ func (o adminOffer) grant(id, sid string, now time.Time) (adminGrant, bool) {
 }
 
 func (g adminGrant) accepts(binding, sid string, now time.Time) bool {
-	return binding != "" && binding == g.binding && sid != "" && (sid == g.sid || g.sid == "missing" || sid == "missing") && now.Before(g.expires)
+	return binding != "" && binding == g.binding && sid != "" && sid == g.sid && now.Before(g.expires)
 }
 
 func eligibleLocalAdmin(product string, members []adminMember, name string, flags, rid uint32) string {
@@ -141,8 +141,8 @@ func adminInventory() (string, string) {
 	}
 	sid, state := managedIdentity()
 	if state == "missing" {
-		// The managed account is created by the first rotation. Keep a stable
-		// non-empty identity so the enrollment grant can bind to it.
+		// Absence is a precondition for first setup only. It cannot stand
+		// in for an identity observed on a previous check.
 		return "missing", "request"
 	}
 	return sid, state
@@ -194,7 +194,7 @@ func activateAdmin(g adminGrant) bool {
 	if currentAdmin.binding != "" && g.binding != currentAdmin.binding {
 		return false
 	}
-	if currentAdmin.sid != "" && currentAdmin.sid != "missing" && g.sid != currentAdmin.sid && g.sid != "missing" {
+	if currentAdmin.sid != "" && g.sid != currentAdmin.sid {
 		return false
 	}
 	key, _, err := registry.CreateKey(registry.LOCAL_MACHINE, rotationKey, registry.QUERY_VALUE|registry.SET_VALUE)
@@ -206,7 +206,7 @@ func activateAdmin(g adminGrant) bool {
 		return false
 	}
 	saved, err := readRotation(key, "admin", g.recipient)
-	if err != nil || (saved.ID != "" && (saved.Binding != g.binding || (saved.SID != g.sid && saved.SID != "missing" && g.sid != "missing"))) {
+	if err != nil || (saved.ID != "" && (saved.Binding != g.binding || saved.SID != g.sid)) {
 		return false
 	}
 	currentAdmin = g

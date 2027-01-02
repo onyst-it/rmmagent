@@ -194,7 +194,8 @@ func rotationRPC(data map[string]string) map[string]string {
 	} else if kind == "admin" && data["phase"] != "commit" && (data["previous"] != "" || rec.Parent != "") {
 		return fail
 	}
-	if !renewal && rec.ID != "" && (rec.Binding != binding || (rec.SID != sid && rec.SID != "missing" && sid != "missing")) {
+	if !renewal && rec.ID != "" && (rec.Binding != binding || rec.SID != sid ||
+		(rec.SID == "missing" && rec.Phase != "prepared")) {
 		return fail
 	}
 	save := func(r rotationRecord) bool {
@@ -218,7 +219,12 @@ func rotationRPC(data map[string]string) map[string]string {
 				applied, deferred = setExistingManagedPassword(r.Password, sid)
 				return applied
 			}
-			return rotateManagedAdmin(r.Password, sid)
+			verified, ok := rotateManagedAdmin(r.Password, sid)
+			if !ok {
+				return false
+			}
+			sid = verified
+			return true
 		}
 		data["password"] = r.Password
 		defer delete(data, "password")
@@ -226,6 +232,10 @@ func rotationRPC(data map[string]string) map[string]string {
 		return status == "ok"
 	}
 	reply := rotationStep(rec, data, target, save, apply)
+	// Advance the in-memory grant only after the verified SID is durable.
+	if !renewal && binding != "" && reply["status"] == "applied" {
+		currentAdmin.sid = sid
+	}
 	if deferred {
 		return map[string]string{"status": "session_deferred", "rotation_id": id}
 	}

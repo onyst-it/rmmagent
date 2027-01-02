@@ -24,10 +24,22 @@ var runPowerShellOneLiner = func(script string, env []string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, getPowershellExe(), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = adminChildEnvironment(os.Environ(), env)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
+}
+
+// Never let a value inherited by the service leak into an unrelated child.
+func adminChildEnvironment(parent, extra []string) []string {
+	env := make([]string, 0, len(parent)+len(extra))
+	for _, item := range parent {
+		key, _, _ := strings.Cut(item, "=")
+		if !strings.EqualFold(key, adminPasswordEnv) && !strings.EqualFold(key, adminRandomNameEnv) {
+			env = append(env, item)
+		}
+	}
+	return append(env, extra...)
 }
 
 func randomAdminString(length int) (string, error) {
@@ -75,9 +87,20 @@ func adminRotationScripts() []string {
 	}
 }
 
-func runAdminRotationScripts(password, name string) bool {
-	env := []string{adminPasswordEnv + "=" + password, adminRandomNameEnv + "=" + name}
-	for _, script := range adminRotationScripts() {
+func runAdminRotationScripts(password, name string, allowPassword func() bool) bool {
+	for i, script := range adminRotationScripts() {
+		// Each setup step gets only its own input. The other three get neither.
+		var env []string
+		switch i {
+		case 1:
+			// Cleanup may take time. A previously idle session can now be busy.
+			if !allowPassword() {
+				return false
+			}
+			env = []string{adminPasswordEnv + "=" + password}
+		case 3:
+			env = []string{adminRandomNameEnv + "=" + name}
+		}
 		if _, err := runPowerShellOneLiner(script, env); err != nil {
 			return false
 		}
@@ -85,27 +108,51 @@ func runAdminRotationScripts(password, name string) bool {
 	return true
 }
 
-func rotateManagedAdmin(password, sid string) bool {
+// Only the successful first setup may replace an observed absence with a
+// verified SID. A previously observed identity must still be the same account.
+func verifiedSetupIdentity(expected, actual, state string) bool {
+	return state == "request" && actual != "" && actual != "missing" &&
+		(expected == "missing" || actual == expected)
+}
+
+func rotateManagedAdmin(password, sid string) (string, bool) {
 	product, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\ProductOptions`, registry.QUERY_VALUE)
 	if err != nil {
-		return false
+		return "", false
 	}
 	defer product.Close()
 	pt, _, err := product.GetStringValue("ProductType")
 	if err != nil || (pt != "WinNT" && pt != "ServerNT") {
-		return false
+		return "", false
 	}
 	if !rotationIdle() {
-		return false
+		return "", false
 	}
-	if sid != "" && sid != "missing" {
-		if actual, state := managedIdentity(); state != "missing" && (state != "request" || actual != sid || !noManagedSessions()) {
-			return false
-		}
+	actual, state := managedIdentity()
+	if state == "missing" {
+		actual = "missing"
+	} else if state != "request" || actual == "" {
+		return "", false
+	}
+	// A first manual setup can have no prior SID. Observe it before any work.
+	if sid != "" && actual != sid {
+		return "", false
 	}
 	name, err := makeAdminName()
-	if err != nil {
-		return false
+	if err != nil || !noManagedSessions() {
+		return "", false
 	}
-	return runAdminRotationScripts(password, name)
+	if !runAdminRotationScripts(password, name, func() bool {
+		now, current := managedIdentity()
+		return current == state && (current == "missing" || actual == now) && noManagedSessions()
+	}) {
+		return "", false
+	}
+	// A successful process exit can mask a failed group membership change.
+	// Recheck the account type, SID, flags and direct membership through Windows.
+	observed, state := managedIdentity()
+	if !verifiedSetupIdentity(actual, observed, state) {
+		return "", false
+	}
+	return observed, true
 }
