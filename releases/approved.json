@@ -19,5 +19,12 @@
       "windows-amd64.exe": "7decbac979196041b4de7d8249629daad737c75f9ab1db64a26b42e98c7da45a",
       "linux-amd64": "91c4e743d2919b2e2378d82aeae0e022e6800f86409c8ab119e05e55c5cb8621"
     }
+  },
+  "2.12.0.16": {
+    "commit": "104dcdaabece3558ad82a361c2a76d7338d80859",
+    "artifacts": {
+      "windows-amd64.exe": "379355d6d7d2ffc343dd8863af1515fee19d6d229fc8ebff003593fae96f6e89",
+      "linux-amd64": "de1db92cdb7db23a732c429ebe47747235e44fb96d4512815e89cd0200665ee1"
+    }
   }
 }
