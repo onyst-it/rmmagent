@@ -3,8 +3,8 @@ type: object
 cluster: endpoint
 universe: live
 status: verified
-verified_on: 2026-12-29
-revision: 3e0047e3df8e4601fa3a028401cff37b836af1a6
+verified_on: 2027-01-01
+revision: 95d399c99cc556a7125cf88d08420491bbca6928
 entity: agent/svc.go
 ---
 

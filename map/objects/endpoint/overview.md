@@ -4,7 +4,7 @@ cluster: endpoint
 universe: live
 status: verified
 verified_on: 2027-01-01
-revision: 3e0047e3df8e4601fa3a028401cff37b836af1a6
+revision: 95d399c99cc556a7125cf88d08420491bbca6928
 entity: agent/svc.go
 ---
 
@@ -19,6 +19,8 @@ Full Windows inventory is more expensive than a hello.
 ## Shape
 
 The Windows service assembles the report and posts it to `/api/v3/windows-overview/`. It waits one hour after a successful response or five minutes after a transport error or an unsuccessful response.
+
+The hourly report refreshes inventory. The service sends no scheduled password write request. Initial enrollment and the deadline after an audited reveal are separate backend decisions.
 
 ## Connected to
 
